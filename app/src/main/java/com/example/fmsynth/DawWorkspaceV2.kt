@@ -533,7 +533,11 @@ fun DawApp(
                     }
                     DawScreen.AUTO -> {
                         if (selectedTrack == null) EmptyWorkspace("Select a track to automate")
-                        else AutomationV2(selectedTrack!!, revision, onChanged = { revision++ })
+                        else AutomationV2(
+                            selectedTrack!!, selectedBar, songBars, revision,
+                            onBar = { bar -> selectedBar = bar; if (bar >= songBars) songBars = bar + 1; revision++ },
+                            onChanged = { revision++ }
+                        )
                     }
                     DawScreen.MIXER -> MixerV2(tracks, engine, revision, onChanged = { revision++ })
                     DawScreen.MONO -> MonoMachineV2(engine, selectedMonoPart, monoTab,
@@ -929,6 +933,84 @@ private fun DawParameterV2(
             valueRange = range,
             modifier = Modifier.height(27.dp)
         )
+    }
+}
+
+@Composable
+private fun AutomationV2(
+    track: DawTrack,
+    selectedBar: Int,
+    songBars: Int,
+    revision: Int,
+    onBar: (Int) -> Unit,
+    onChanged: () -> Unit
+) {
+    var targetIndex by remember(track.id) { mutableIntStateOf(0) }
+    val target = DAW_AUTOMATION_TARGETS[targetIndex]
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("AUTOMATION", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(track.name, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onBar((selectedBar - 1).coerceAtLeast(0)) }, contentPadding = PaddingValues(3.dp)) { Text("‹ BAR", fontSize = 8.sp) }
+            Text("BAR " + (selectedBar + 1) + " / " + songBars, Modifier.weight(1f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = { onBar(selectedBar + 1) }, contentPadding = PaddingValues(3.dp)) { Text("BAR ›", fontSize = 8.sp) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DAW_AUTOMATION_TARGETS.forEachIndexed { index, item ->
+                FilterChip(
+                    selected = targetIndex == index,
+                    onClick = { targetIndex = index },
+                    label = { Text(item.label, fontSize = 8.sp) }
+                )
+            }
+        }
+        Text(
+            "Keyframes hold their value until the next point. Each bar has 16 steps; the lane continues for the full song.",
+            Modifier.padding(vertical = 7.dp),
+            fontSize = 8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LazyColumn(Modifier.weight(1f)) {
+            items(16) { step ->
+                val absoluteStep = selectedBar * BAR_STEPS + step
+                val keyValue = track.automation[target.parameter][absoluteStep]
+                val hasKey = keyValue != null
+                var value by remember(track.id, target.parameter, absoluteStep, revision) {
+                    mutableFloatStateOf((keyValue ?: track.p[target.parameter]).coerceIn(target.range))
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(43.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text((step + 1).toString().padStart(2, '0'), Modifier.width(24.dp), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Slider(
+                        value = value,
+                        onValueChange = {
+                            value = it
+                            track.automation[target.parameter][absoluteStep] = it
+                            onChanged()
+                        },
+                        valueRange = target.range,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(String.format("%.2f", value), Modifier.width(36.dp), fontSize = 8.sp)
+                    FilterChip(
+                        selected = hasKey,
+                        onClick = {
+                            if (hasKey) track.automation[target.parameter].remove(absoluteStep)
+                            else track.automation[target.parameter][absoluteStep] = value
+                            onChanged()
+                        },
+                        label = { Text(if (hasKey) "KEY" else "SET", fontSize = 7.sp) },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    )
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            }
+        }
     }
 }
 
