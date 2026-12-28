@@ -219,7 +219,8 @@ class DawTrack(
         this[DawParam.CHORUS_MIX] = 0f
     }
 
-    val automation = Array(DawParam.N) { FloatArray(16) { Float.NaN } }
+    // Absolute sixteenth-note positions: no fixed pattern or bar limit.
+    val automation = Array(DawParam.N) { ConcurrentHashMap<Int, Float>() }
     private val voices = ArrayList<DawVoice>(12)
     private var voiceCursor = 0
     private var lowState = 0f
@@ -270,10 +271,8 @@ class DawTrack(
     }
 
     fun applyAutomation(step: Int) {
-        val s = ((step % 16) + 16) % 16
         for (parameter in 0 until DawParam.N) {
-            val value = automation[parameter][s]
-            if (!value.isNaN()) p[parameter] = value
+            automation[parameter][step]?.let { p[parameter] = it }
         }
     }
 
