@@ -141,7 +141,9 @@ fun DawApp(
                 val auto = JSONArray()
                 for (lane in track.automation) {
                     val values = JSONArray()
-                    lane.forEach { value -> if (value.isNaN()) values.put(JSONObject.NULL) else values.put(value.toDouble()) }
+                    lane.entries.sortedBy { it.key }.forEach { entry ->
+                        values.put(JSONObject().put("step", entry.key).put("value", entry.value.toDouble()))
+                    }
                     auto.put(values)
                 }
                 obj.put("automation", auto)
@@ -280,9 +282,11 @@ fun DawApp(
                     if (automation != null) {
                         for (parameter in 0 until min(automation.length(), track.automation.size)) {
                             val lane = automation.optJSONArray(parameter) ?: continue
-                            for (step in 0 until min(lane.length(), BAR_STEPS)) {
-                                track.automation[parameter][step] =
-                                    if (lane.isNull(step)) Float.NaN else lane.optDouble(step, Double.NaN).toFloat()
+                            for (index in 0 until lane.length()) {
+                                val key = lane.optJSONObject(index) ?: continue
+                                val step = key.optInt("step", -1)
+                                val value = key.optDouble("value", Double.NaN).toFloat()
+                                if (step >= 0 && !value.isNaN()) track.automation[parameter][step] = value
                             }
                         }
                     }
