@@ -540,6 +540,55 @@ private fun PianoRollPage(
     }
 }
 
+private fun applySoundPreset(track: FmTrack, preset: Int) {
+    track.resetSound()
+    when (preset) {
+        0 -> { // Sub bass
+            track.p[P.ALGO] = 0f; track.p[P.R1] = 0.5f; track.p[P.R1 + 1] = 1f
+            track.p[P.R1 + 2] = 1f; track.p[P.R1 + 3] = 2f
+            track.p[P.L1] = 0.9f; track.p[P.L1 + 1] = 0.6f; track.p[P.L1 + 2] = 0.2f; track.p[P.L1 + 3] = 0.1f
+            track.p[P.FB] = 0.35f; track.p[P.FMAMT] = 0.65f
+            track.p[P.AMPDEC] = 0.55f; track.p[P.MODDEC] = 0.45f
+            track.p[P.CUT] = 0.42f; track.p[P.DRIVE] = 0.2f
+        }
+        1 -> { // Pluck
+            track.p[P.R1] = 1f; track.p[P.R1 + 1] = 2f; track.p[P.R1 + 2] = 3f; track.p[P.R1 + 3] = 5f
+            track.p[P.L1] = 0.9f; track.p[P.L1 + 1] = 0.65f; track.p[P.L1 + 2] = 0.3f; track.p[P.L1 + 3] = 0.2f
+            track.p[P.FMAMT] = 1.3f; track.p[P.AMPDEC] = 0.24f; track.p[P.MODDEC] = 0.07f
+            track.p[P.CUT] = 0.82f; track.p[P.DL_MIX] = 0.1f
+        }
+        2 -> { // Bell
+            track.p[P.ALGO] = 2f
+            track.p[P.R1] = 1f; track.p[P.R1 + 1] = 2.76f; track.p[P.R1 + 2] = 5.4f; track.p[P.R1 + 3] = 8.93f
+            track.p[P.L1] = 0.8f; track.p[P.L1 + 1] = 0.9f; track.p[P.L1 + 2] = 0.8f; track.p[P.L1 + 3] = 0.6f
+            track.p[P.FB] = 0.55f; track.p[P.FMAMT] = 1.4f
+            track.p[P.AMPDEC] = 1.5f; track.p[P.MODDEC] = 0.85f
+            track.p[P.CUT] = 0.95f; track.p[P.RV_SIZE] = 0.8f; track.p[P.RV_MIX] = 0.22f
+        }
+        3 -> { // Digital keys
+            track.p[P.ALGO] = 3f
+            for (op in 0..3) { track.p[P.R1 + op] = 1f; track.p[P.L1 + op] = 0.65f }
+            track.p[P.AMPDEC] = 0.8f; track.p[P.MODDEC] = 0.3f
+            track.p[P.CUT] = 0.9f; track.p[P.FL_MIX] = 0.14f; track.p[P.RV_MIX] = 0.12f
+        }
+        4 -> { // Metallic
+            track.p[P.R1] = 1f; track.p[P.R1 + 1] = 3.14f; track.p[P.R1 + 2] = 5.2f; track.p[P.R1 + 3] = 7.8f
+            for (op in 0..3) track.p[P.L1 + op] = 0.8f
+            track.p[P.FB] = 0.85f; track.p[P.FMAMT] = 1.7f
+            track.p[P.AMPDEC] = 0.35f; track.p[P.MODDEC] = 0.12f
+            track.p[P.CR_MIX] = 0.12f; track.p[P.RM_MIX] = 0.1f
+        }
+        else -> { // Pad
+            track.p[P.ALGO] = 1f
+            track.p[P.R1] = 1f; track.p[P.R1 + 1] = 1.01f; track.p[P.R1 + 2] = 2f; track.p[P.R1 + 3] = 3f
+            track.p[P.L1] = 0.8f; track.p[P.L1 + 1] = 0.65f; track.p[P.L1 + 2] = 0.5f; track.p[P.L1 + 3] = 0.35f
+            track.p[P.AMPDEC] = 2f; track.p[P.MODDEC] = 1.6f
+            track.p[P.FL_MIX] = 0.28f; track.p[P.RV_MIX] = 0.32f; track.p[P.DL_MIX] = 0.2f
+            track.p[P.VOL] = 0.65f
+        }
+    }
+}
+
 @Composable
 private fun MachinePage(
     engine: FmEngine, selectedTrack: Int, names: List<String>, tab: Int,
@@ -567,6 +616,12 @@ private fun MachinePage(
                         ) { Text(if (note >= 0) "●" else "${step + 1}", fontSize = 8.sp) }
                     }
                 }
+            }
+        }
+        Text("SOUND STARTERS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Sub", "Pluck", "Bell", "Keys", "Metal", "Pad").forEachIndexed { index, label ->
+                AssistChip(onClick = { applySoundPreset(engine.tracks[selectedTrack], index) }, label = { Text(label, fontSize = 9.sp) })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
