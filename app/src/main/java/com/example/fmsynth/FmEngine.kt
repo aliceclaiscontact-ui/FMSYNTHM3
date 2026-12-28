@@ -8,6 +8,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -481,7 +482,15 @@ class FmTrack {
 }
 
 class FmEngine {
+    // Six legacy MONOMACHINE parts remain available as a dedicated instrument.
     val tracks = List(NTRACKS) { FmTrack() }
+
+    // DAW arrangement tracks are dynamic; there is no fixed track count.
+    val dawTracks = CopyOnWriteArrayList<DawTrack>()
+    @Volatile var dawLoopEnabled = false
+    @Volatile var dawLoopStartStep = 0
+    @Volatile var dawLoopEndStep = STEPS * 4
+    @Volatile var dawPositionStep = 0
 
     // Four bar-based arrangement scenes; each clip is one 16-step pattern.
     val arrangementExists = Array(NTRACKS) { BooleanArray(4) }
@@ -610,6 +619,7 @@ class FmEngine {
                     tick = 0
                     arrangementStep = 0
                     arrangementScene = -1
+                    dawPositionStep = if (dawLoopEnabled) dawLoopStartStep.coerceAtLeast(0) else 0
                 }
                 if (arrangementMode != previousArrangementMode) {
                     arrangementStep = 0
@@ -621,6 +631,7 @@ class FmEngine {
 
                 var anySolo = false
                 for (k in 0 until NTRACKS) if (tracks[k].solo) anySolo = true
+                for (t in dawTracks) if (t.solo) anySolo = true
 
                 for (k in 0 until NTRACKS) {
                     val t = tracks[k]
@@ -640,6 +651,20 @@ class FmEngine {
                         if (counter <= 0.0) {
                             counter += if ((tick and 1) == 0) sps * (1.0 + sw) else sps * (1.0 - sw)
                             tick++
+                            if (dawLoopEnabled && dawLoopEndStep > dawLoopStartStep &&
+                                dawPositionStep >= dawLoopEndStep
+                            ) {
+                                dawPositionStep = dawLoopStartStep.coerceAtLeast(0)
+                            }
+                            val dawStep = dawPositionStep
+                            for (dawTrack in dawTracks) {
+                                if (!dawTrack.mute && (!anySolo || dawTrack.solo)) {
+                                    dawTrack.applyAutomation(dawStep)
+                                    dawTrack.triggerAt(dawStep, sps)
+                                }
+                            }
+                            dawPositionStep = dawStep + 1
+
                             if (arrangementMode) {
                                 val scene = (arrangementStep / STEPS) % 4
                                 if (scene != arrangementScene) {
@@ -687,6 +712,13 @@ class FmEngine {
                             t.next()
                             l += t.outL
                             r += t.outR
+                        }
+                    }
+                    for (dawTrack in dawTracks) {
+                        if (!dawTrack.mute && (!anySolo || dawTrack.solo)) {
+                            dawTrack.render(SR)
+                            l += dawTrack.outL
+                            r += dawTrack.outR
                         }
                     }
                     buf[2 * i] = (limit(l * mst).coerceIn(-1f, 1f) * 32767f).toInt().toShort()
