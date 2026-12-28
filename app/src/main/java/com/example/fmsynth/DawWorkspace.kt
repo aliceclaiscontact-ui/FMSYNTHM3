@@ -134,7 +134,33 @@ fun DawApp(
 
     fun restoreClips() {
         try {
-            val raw = prefs.getString("daw_clips", null) ?: return
+            val raw = prefs.getString("daw_clips", null)
+            if (raw == null) {
+                // Migrate the previous synth-only project into the first arrangement scene.
+                for (track in 0 until NTRACKS) {
+                    val source = engine.tracks[track]
+                    val clip = clips[track][0]
+                    clip.exists = true
+                    clip.name = "Clip 1"
+                    clip.length = source.len
+                    clip.notes = source.notes.copyOf()
+                    clip.vel = source.vel.copyOf()
+                    clip.gate = source.gate.copyOf()
+                    clip.prob = source.prob.copyOf()
+                    engine.arrangementExists[track][0] = true
+                    engine.arrangementLength[track][0] = clip.length
+                    for (step in 0 until STEPS) {
+                        engine.arrangementNotes[track][0][step] = clip.notes[step]
+                        engine.arrangementVelocity[track][0][step] = clip.vel[step]
+                        engine.arrangementGate[track][0][step] = clip.gate[step]
+                        engine.arrangementProbability[track][0][step] = clip.prob[step]
+                    }
+                    active[track] = 0
+                }
+                persistClips()
+                revision++
+                return
+            }
             val root = JSONObject(raw)
             val allTracks = root.optJSONArray("tracks") ?: return
             for (track in 0 until minOf(NTRACKS, allTracks.length())) {
