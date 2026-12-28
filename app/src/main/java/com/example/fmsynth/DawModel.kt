@@ -226,6 +226,9 @@ class DawTrack(
     private var bandState = 0f
     private val delayBuffer = FloatArray(11025)
     private var delayWrite = 0
+    private val chorusBuffer = FloatArray(4096)
+    private var chorusWrite = 0
+    private var chorusPhase = 0.0
     private val reverbA = FloatArray(1493)
     private val reverbB = FloatArray(1777)
     private var reverbWriteA = 0
@@ -256,6 +259,14 @@ class DawTrack(
         for (note in replacement) {
             noteIndex.computeIfAbsent(note.startStep) { CopyOnWriteArrayList() }.add(note)
         }
+    }
+
+    fun notesInRange(startStep: Int, endStep: Int): List<DawMidiNote> {
+        val result = ArrayList<DawMidiNote>()
+        for (step in startStep.coerceAtLeast(0) until endStep.coerceAtLeast(startStep)) {
+            noteIndex[step]?.let { result.addAll(it) }
+        }
+        return result
     }
 
     fun applyAutomation(step: Int) {
@@ -316,6 +327,23 @@ class DawTrack(
         delayBuffer[delayWrite] = y + delayed * p[DawParam.DELAY_FEEDBACK].coerceIn(0f, 0.9f)
         delayWrite = (delayWrite + 1) % delayBuffer.size
         y += delayed * delayMix
+
+        val chorusMix = p[DawParam.CHORUS_MIX].coerceIn(0f, 1f)
+        chorusPhase += 0.23 / sampleRate
+        if (chorusPhase >= 1.0) chorusPhase -= 1.0
+        if (chorusMix > 0.001f) {
+            val mod = 0.5 + 0.5 * kotlin.math.sin(chorusPhase * 2.0 * PI)
+            val delay = (sampleRate * (0.008 + mod * 0.006)).toInt().coerceIn(1, chorusBuffer.size - 1)
+            var read = chorusWrite - delay
+            if (read < 0) read += chorusBuffer.size
+            val chorus = chorusBuffer[read]
+            chorusBuffer[chorusWrite] = y
+            chorusWrite = (chorusWrite + 1) % chorusBuffer.size
+            y += chorus * chorusMix * 0.65f
+        } else {
+            chorusBuffer[chorusWrite] = y
+            chorusWrite = (chorusWrite + 1) % chorusBuffer.size
+        }
 
         val reverbMix = p[DawParam.REVERB_MIX].coerceIn(0f, 1f)
         if (reverbMix > 0.001f) {
