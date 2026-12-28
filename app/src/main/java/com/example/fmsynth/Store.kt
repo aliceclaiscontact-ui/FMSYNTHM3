@@ -43,6 +43,9 @@ object Store {
             val lk = JSONArray()
             for (k in 0 until 4) lk.put(arr(t.locks[k]))
             o.put("locks", lk)
+            val auto = JSONArray()
+            for (lane in t.automation) auto.put(arr(lane))
+            o.put("automation", auto)
         }
         return o
     }
@@ -58,6 +61,14 @@ object Store {
             val lk = o.optJSONArray("locks")
             if (lk != null) {
                 for (k in 0 until minOf(4, lk.length())) readF(lk.optJSONArray(k), t.locks[k])
+            }
+            val auto = o.optJSONArray("automation")
+            if (auto != null) {
+                for (k in 0 until minOf(P.N, auto.length())) {
+                    readF(auto.optJSONArray(k), t.automation[k])
+                }
+            } else {
+                for (lane in t.automation) lane.fill(LOCK_OFF)
             }
         }
     }
