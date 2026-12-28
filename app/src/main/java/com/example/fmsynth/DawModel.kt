@@ -1,0 +1,311 @@
+package com.example.fmsynth
+
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.tanh
+import kotlin.random.Random
+
+enum class DawInstrument(val title: String) {
+    FM("FM Synth"),
+    ANALOG("Analog"),
+    MELD("Hybrid / Meld-style"),
+    DRUMS("Drum Synth")
+}
+
+data class DawMidiNote(
+    val id: Long,
+    val pitch: Int,
+    val startStep: Int,
+    val lengthSteps: Int,
+    val velocity: Float
+)
+
+object DawParam {
+    const val ATTACK = 0
+    const val DECAY = 1
+    const val SUSTAIN = 2
+    const val RELEASE = 3
+    const val CUTOFF = 4
+    const val RESONANCE = 5
+    const val DRIVE = 6
+    const val OSC_A = 7
+    const val OSC_B = 8
+    const val MORPH = 9
+    const val DETUNE = 10
+    const val FM = 11
+    const val SUB = 12
+    const val VOLUME = 13
+    const val PAN = 14
+    const val DELAY_MIX = 15
+    const val DELAY_FEEDBACK = 16
+    const val REVERB_MIX = 17
+    const val CHORUS_MIX = 18
+    const val N = 19
+}
+
+private class DawVoice {
+    private var active = false
+    private var pitch = 60
+    private var velocity = 0f
+    private var phaseA = 0.0
+    private var phaseB = 0.0
+    private var phaseC = 0.0
+    private var envelope = 0f
+    private var gateSamples = 0
+    private var releasing = false
+    private var noiseState = 0x1234567
+    private var drumAge = 0
+    private var fmFeedback = 0f
+
+    fun isActive(): Boolean = active
+
+    fun start(note: Int, vel: Float, lengthSamples: Int) {
+        pitch = note.coerceIn(0, 127)
+        velocity = vel.coerceIn(0f, 1f)
+        phaseA = 0.0
+        phaseB = 0.0
+        phaseC = 0.0
+        envelope = 0f
+        gateSamples = lengthSamples.coerceAtLeast(1)
+        releasing = false
+        drumAge = 0
+        fmFeedback = 0f
+        noiseState = (note * 7919 + lengthSamples * 13 + 0x1234567)
+        active = true
+    }
+
+    private fun wave(phase: Double, shape: Int): Float {
+        val p = (phase / (2.0 * PI)).let { it - kotlin.math.floor(it) }
+        return when (shape.coerceIn(0, 3)) {
+            0 -> sin(phase).toFloat()
+            1 -> (1.0 - 4.0 * abs(p - 0.5)).toFloat()
+            2 -> (2.0 * p - 1.0).toFloat()
+            else -> if (p < 0.5) 1f else -1f
+        }
+    }
+
+    private fun nextNoise(): Float {
+        noiseState = noiseState * 1103515245 + 12345
+        return (((noiseState ushr 16) and 0x7fff) / 16384f) - 1f
+    }
+
+    fun render(instrument: DawInstrument, p: FloatArray, sampleRate: Int): Float {
+        if (!active) return 0f
+        if (!releasing) {
+            gateSamples--
+            if (gateSamples <= 0) releasing = true
+        }
+
+        val attack = p[DawParam.ATTACK].coerceIn(0.001f, 4f)
+        val decay = p[DawParam.DECAY].coerceIn(0.01f, 6f)
+        val sustain = p[DawParam.SUSTAIN].coerceIn(0f, 1f)
+        val release = p[DawParam.RELEASE].coerceIn(0.01f, 8f)
+
+        if (!releasing) {
+            val attackStep = 1f / (attack * sampleRate)
+            if (envelope < 1f) {
+                envelope = min(1f, envelope + attackStep)
+            } else {
+                val decayStep = (1f - sustain) / (decay * sampleRate)
+                envelope = max(sustain, envelope - decayStep)
+            }
+        } else {
+            envelope *= exp(-1.0 / (release * sampleRate)).toFloat()
+            if (envelope < 0.00025f) {
+                active = false
+                return 0f
+            }
+        }
+
+        val baseFrequency = 440.0 * 2.0.pow((pitch - 69) / 12.0)
+        val detune = p[DawParam.DETUNE].coerceIn(-50f, 50f).toDouble()
+        val fA = baseFrequency
+        val fB = baseFrequency * 2.0.pow(detune / 1200.0)
+        val incA = 2.0 * PI * fA / sampleRate
+        val incB = 2.0 * PI * fB / sampleRate
+        val shapeA = p[DawParam.OSC_A].toInt().coerceIn(0, 3)
+        val shapeB = p[DawParam.OSC_B].toInt().coerceIn(0, 3)
+        val morph = p[DawParam.MORPH].coerceIn(0f, 1f)
+        val fm = p[DawParam.FM].coerceIn(0f, 1f)
+        var sample = 0f
+
+        when (instrument) {
+            DawInstrument.FM -> {
+                val modulator = sin(phaseB + fmFeedback * 2.2).toFloat()
+                val carrier = sin(phaseA + modulator * (fm * 9.0f)).toFloat()
+                fmFeedback = carrier * 0.35f
+                sample = carrier
+            }
+            DawInstrument.ANALOG -> {
+                val a = wave(phaseA, shapeA)
+                val b = wave(phaseB, shapeB)
+                sample = a * 0.58f + b * 0.42f
+                sample += sin(phaseC).toFloat() * p[DawParam.SUB].coerceIn(0f, 1f) * 0.35f
+            }
+            DawInstrument.MELD -> {
+                val a = wave(phaseA, shapeA)
+                val b = wave(phaseB, shapeB)
+                val blended = a * (1f - morph) + b * morph
+                val modulator = sin(phaseC + blended * fm * 3.5f).toFloat()
+                sample = blended * 0.72f + modulator * 0.28f
+                sample += sin(phaseC * 0.5).toFloat() * p[DawParam.SUB].coerceIn(0f, 1f) * 0.3f
+            }
+            DawInstrument.DRUMS -> {
+                drumAge++
+                val noise = nextNoise()
+                sample = when {
+                    pitch <= 37 -> {
+                        val sweep = 120.0 * exp(-drumAge / (sampleRate * 0.035))
+                        sin(phaseA).toFloat() * (0.8f + 0.2f * envelope) +
+                            noise * 0.02f
+                    }
+                    pitch == 38 || pitch == 40 -> noise * 0.55f + sin(phaseA).toFloat() * 0.25f
+                    else -> noise * 0.75f
+                }
+            }
+        }
+
+        phaseA += incA
+        phaseB += incB * (if (instrument == DawInstrument.FM) 2.0 else 1.0)
+        phaseC += incA * 0.5
+        if (phaseA > 2.0 * PI) phaseA -= 2.0 * PI
+        if (phaseB > 2.0 * PI * 2.0) phaseB -= 2.0 * PI * 2.0
+        if (phaseC > 2.0 * PI) phaseC -= 2.0 * PI
+
+        return sample * envelope * velocity * 0.22f
+    }
+}
+
+class DawTrack(
+    val id: Long,
+    name: String,
+    instrument: DawInstrument,
+    color: Int
+) {
+    @Volatile var name: String = name
+    @Volatile var instrument: DawInstrument = instrument
+    @Volatile var color: Int = color
+    @Volatile var mute: Boolean = false
+    @Volatile var solo: Boolean = false
+
+    val notes = CopyOnWriteArrayList<DawMidiNote>()
+    val p = FloatArray(DawParam.N).apply {
+        this[DawParam.ATTACK] = 0.01f
+        this[DawParam.DECAY] = 0.45f
+        this[DawParam.SUSTAIN] = 0.72f
+        this[DawParam.RELEASE] = 0.35f
+        this[DawParam.CUTOFF] = 0.88f
+        this[DawParam.RESONANCE] = 0.12f
+        this[DawParam.DRIVE] = 0f
+        this[DawParam.OSC_A] = 2f
+        this[DawParam.OSC_B] = 3f
+        this[DawParam.MORPH] = 0.35f
+        this[DawParam.DETUNE] = 8f
+        this[DawParam.FM] = 0.25f
+        this[DawParam.SUB] = 0.15f
+        this[DawParam.VOLUME] = 0.75f
+        this[DawParam.PAN] = 0f
+        this[DawParam.DELAY_MIX] = 0f
+        this[DawParam.DELAY_FEEDBACK] = 0.25f
+        this[DawParam.REVERB_MIX] = 0f
+        this[DawParam.CHORUS_MIX] = 0f
+    }
+
+    val automation = Array(DawParam.N) { FloatArray(16) { Float.NaN } }
+    private val voices = Array(12) { DawVoice() }
+    private var voiceCursor = 0
+    private var lowState = 0f
+    private var bandState = 0f
+    private val delayBuffer = FloatArray(11025)
+    private var delayWrite = 0
+    private val reverbA = FloatArray(1493)
+    private val reverbB = FloatArray(1777)
+    private var reverbWriteA = 0
+    private var reverbWriteB = 0
+    @Volatile var outL = 0f
+        private set
+    @Volatile var outR = 0f
+        private set
+
+    fun applyAutomation(step: Int) {
+        val s = ((step % 16) + 16) % 16
+        for (parameter in 0 until DawParam.N) {
+            val value = automation[parameter][s]
+            if (!value.isNaN()) p[parameter] = value
+        }
+    }
+
+    fun triggerAt(step: Int, samplesPerStep: Double) {
+        for (note in notes) {
+            if (note.startStep == step) {
+                var index = -1
+                for (offset in voices.indices) {
+                    val candidate = (voiceCursor + offset) % voices.size
+                    if (!voices[candidate].isActive()) {
+                        index = candidate
+                        break
+                    }
+                }
+                if (index < 0) index = voiceCursor
+                voiceCursor = (index + 1) % voices.size
+                val duration = (note.lengthSteps.coerceAtLeast(1) * samplesPerStep).toInt()
+                voices[index].start(note.pitch, note.velocity, duration)
+            }
+        }
+    }
+
+    fun render(sampleRate: Int) {
+        var dry = 0f
+        for (voice in voices) dry += voice.render(instrument, p, sampleRate)
+        if (dry == 0f && voices.none { it.isActive() } &&
+            p[DawParam.DELAY_MIX] < 0.001f && p[DawParam.REVERB_MIX] < 0.001f
+        ) {
+            outL = 0f
+            outR = 0f
+            return
+        }
+
+        val cutoff = 40.0 * 450.0.pow(p[DawParam.CUTOFF].coerceIn(0f, 1f).toDouble())
+        val alpha = (1.0 - exp(-2.0 * PI * cutoff / sampleRate)).toFloat()
+        lowState += alpha * (dry - lowState)
+        val resonance = p[DawParam.RESONANCE].coerceIn(0f, 0.95f)
+        var y = lowState + (dry - lowState) * (1f - resonance * 0.65f)
+        bandState += 0.08f * (y - bandState)
+        y += (y - bandState) * resonance * 0.5f
+
+        val drive = p[DawParam.DRIVE].coerceIn(0f, 1f)
+        if (drive > 0.001f) {
+            val amount = 1f + drive * 10f
+            y = tanh(y * amount) / tanh(amount)
+        }
+
+        val delayMix = p[DawParam.DELAY_MIX].coerceIn(0f, 1f)
+        val delayed = delayBuffer[delayWrite]
+        delayBuffer[delayWrite] = y + delayed * p[DawParam.DELAY_FEEDBACK].coerceIn(0f, 0.9f)
+        delayWrite = (delayWrite + 1) % delayBuffer.size
+        y += delayed * delayMix
+
+        val reverbMix = p[DawParam.REVERB_MIX].coerceIn(0f, 1f)
+        if (reverbMix > 0.001f) {
+            val a = reverbA[reverbWriteA]
+            val b = reverbB[reverbWriteB]
+            reverbA[reverbWriteA] = y * 0.45f + a * 0.72f
+            reverbB[reverbWriteB] = y * 0.38f + b * 0.68f
+            reverbWriteA = (reverbWriteA + 1) % reverbA.size
+            reverbWriteB = (reverbWriteB + 1) % reverbB.size
+            y += (a + b) * 0.5f * reverbMix
+        }
+
+        y *= p[DawParam.VOLUME].coerceIn(0f, 1.5f)
+        val pan = p[DawParam.PAN].coerceIn(-1f, 1f)
+        val angle = (pan + 1f) * (PI / 4.0)
+        outL = y * kotlin.math.cos(angle).toFloat()
+        outR = y * kotlin.math.sin(angle).toFloat()
+    }
+}
