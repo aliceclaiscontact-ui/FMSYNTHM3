@@ -42,8 +42,26 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private enum class DawScreen(val label: String) {
-    ARRANGE("ARRANGE"), PIANO("PIANO"), DEVICES("DEVICES"), MIXER("MIXER"), MONO("MONO")
+    ARRANGE("ARRANGE"), PIANO("PIANO"), DEVICES("DEVICES"),
+    AUTO("AUTO"), MIXER("MIXER"), MONO("MONO")
 }
+
+private data class DawAutomationTarget(
+    val label: String, val parameter: Int, val range: ClosedFloatingPointRange<Float>
+)
+
+private val DAW_AUTOMATION_TARGETS = listOf(
+    DawAutomationTarget("Cutoff", DawParam.CUTOFF, 0f..1f),
+    DawAutomationTarget("Resonance", DawParam.RESONANCE, 0f..0.95f),
+    DawAutomationTarget("Drive", DawParam.DRIVE, 0f..1f),
+    DawAutomationTarget("Morph", DawParam.MORPH, 0f..1f),
+    DawAutomationTarget("FM", DawParam.FM, 0f..1f),
+    DawAutomationTarget("Volume", DawParam.VOLUME, 0f..1.5f),
+    DawAutomationTarget("Pan", DawParam.PAN, -1f..1f),
+    DawAutomationTarget("Delay", DawParam.DELAY_MIX, 0f..1f),
+    DawAutomationTarget("Reverb", DawParam.REVERB_MIX, 0f..1f),
+    DawAutomationTarget("Chorus", DawParam.CHORUS_MIX, 0f..1f)
+)
 
 private val TRACK_COLORS = listOf(
     0xFFE99A70.toInt(), 0xFF8BC5A5.toInt(), 0xFF8EA9E8.toInt(),
@@ -120,6 +138,13 @@ fun DawApp(
                 val params = JSONArray()
                 track.p.forEach { params.put(it.toDouble()) }
                 obj.put("params", params)
+                val auto = JSONArray()
+                for (lane in track.automation) {
+                    val values = JSONArray()
+                    lane.forEach { value -> if (value.isNaN()) values.put(JSONObject.NULL) else values.put(value.toDouble()) }
+                    auto.put(values)
+                }
+                obj.put("automation", auto)
                 val notes = JSONArray()
                 for (note in track.notes) {
                     notes.put(JSONObject()
@@ -249,6 +274,16 @@ fun DawApp(
                     if (parameters != null) {
                         for (p in 0 until min(parameters.length(), track.p.size)) {
                             track.p[p] = parameters.optDouble(p, track.p[p].toDouble()).toFloat()
+                        }
+                    }
+                    val automation = obj.optJSONArray("automation")
+                    if (automation != null) {
+                        for (parameter in 0 until min(automation.length(), track.automation.size)) {
+                            val lane = automation.optJSONArray(parameter) ?: continue
+                            for (step in 0 until min(lane.length(), BAR_STEPS)) {
+                                track.automation[parameter][step] =
+                                    if (lane.isNull(step)) Float.NaN else lane.optDouble(step, Double.NaN).toFloat()
+                            }
                         }
                     }
                     val noteArray = obj.optJSONArray("notes")
@@ -491,6 +526,10 @@ fun DawApp(
                             screen = DawScreen.ARRANGE
                             revision++
                         })
+                    }
+                    DawScreen.AUTO -> {
+                        if (selectedTrack == null) EmptyWorkspace("Select a track to automate")
+                        else AutomationV2(selectedTrack!!, revision, onChanged = { revision++ })
                     }
                     DawScreen.MIXER -> MixerV2(tracks, engine, revision, onChanged = { revision++ })
                     DawScreen.MONO -> MonoMachineV2(engine, selectedMonoPart, monoTab,
