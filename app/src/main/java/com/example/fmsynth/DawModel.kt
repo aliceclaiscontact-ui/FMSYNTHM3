@@ -73,10 +73,17 @@ private class DawVoice {
     private var noiseState = 0x1234567
     private var drumAge = 0
     private var fmFeedback = 0f
+    private var attackStep = 0.001f
+    private var decayStep = 0.0001f
+    private var sustainLevel = 0.7f
+    private var releaseCoefficient = 0.999f
+    private var incA = 0.0
+    private var incB = 0.0
+    private var drumFrequency = 140.0
 
     fun isActive(): Boolean = active
 
-    fun start(note: Int, vel: Float, lengthSamples: Int) {
+    fun start(note: Int, vel: Float, lengthSamples: Int, p: FloatArray, sampleRate: Int) {
         pitch = note.coerceIn(0, 127)
         velocity = vel.coerceIn(0f, 1f)
         phaseA = 0.0
@@ -87,12 +94,24 @@ private class DawVoice {
         releasing = false
         drumAge = 0
         fmFeedback = 0f
+        drumFrequency = 140.0
+        val attack = p[DawParam.ATTACK].coerceIn(0.001f, 4f)
+        val decay = p[DawParam.DECAY].coerceIn(0.01f, 6f)
+        sustainLevel = p[DawParam.SUSTAIN].coerceIn(0f, 1f)
+        val release = p[DawParam.RELEASE].coerceIn(0.01f, 8f)
+        attackStep = 1f / (attack * sampleRate)
+        decayStep = (1f - sustainLevel) / (decay * sampleRate)
+        releaseCoefficient = exp(-1.0 / (release * sampleRate)).toFloat()
+        val baseFrequency = 440.0 * 2.0.pow((pitch - 69) / 12.0)
+        val detune = p[DawParam.DETUNE].coerceIn(-50f, 50f).toDouble()
+        incA = 2.0 * PI * baseFrequency / sampleRate
+        incB = 2.0 * PI * baseFrequency * 2.0.pow(detune / 1200.0) / sampleRate
         noiseState = (note * 7919 + lengthSamples * 13 + 0x1234567)
         active = true
     }
 
     private fun wave(phase: Double, shape: Int): Float {
-        val p = (phase / (2.0 * PI)).let { it - kotlin.math.floor(it) }
+        val p = phase / (2.0 * PI)
         return when (shape.coerceIn(0, 3)) {
             0 -> sin(phase).toFloat()
             1 -> (1.0 - 4.0 * abs(p - 0.5)).toFloat()
@@ -113,33 +132,20 @@ private class DawVoice {
             if (gateSamples <= 0) releasing = true
         }
 
-        val attack = p[DawParam.ATTACK].coerceIn(0.001f, 4f)
-        val decay = p[DawParam.DECAY].coerceIn(0.01f, 6f)
-        val sustain = p[DawParam.SUSTAIN].coerceIn(0f, 1f)
-        val release = p[DawParam.RELEASE].coerceIn(0.01f, 8f)
-
         if (!releasing) {
-            val attackStep = 1f / (attack * sampleRate)
             if (envelope < 1f) {
                 envelope = min(1f, envelope + attackStep)
             } else {
-                val decayStep = (1f - sustain) / (decay * sampleRate)
-                envelope = max(sustain, envelope - decayStep)
+                envelope = max(sustainLevel, envelope - decayStep)
             }
         } else {
-            envelope *= exp(-1.0 / (release * sampleRate)).toFloat()
+            envelope *= releaseCoefficient
             if (envelope < 0.00025f) {
                 active = false
                 return 0f
             }
         }
 
-        val baseFrequency = 440.0 * 2.0.pow((pitch - 69) / 12.0)
-        val detune = p[DawParam.DETUNE].coerceIn(-50f, 50f).toDouble()
-        val fA = baseFrequency
-        val fB = baseFrequency * 2.0.pow(detune / 1200.0)
-        val incA = 2.0 * PI * fA / sampleRate
-        val incB = 2.0 * PI * fB / sampleRate
         val shapeA = p[DawParam.OSC_A].toInt().coerceIn(0, 3)
         val shapeB = p[DawParam.OSC_B].toInt().coerceIn(0, 3)
         val morph = p[DawParam.MORPH].coerceIn(0f, 1f)
@@ -172,9 +178,10 @@ private class DawVoice {
                 val noise = nextNoise()
                 sample = when {
                     pitch <= 37 -> {
-                        val sweep = 120.0 * exp(-drumAge / (sampleRate * 0.035))
-                        sin(phaseA).toFloat() * (0.8f + 0.2f * envelope) +
-                            noise * 0.02f
+                        val sample = sin(phaseA).toFloat() * (0.8f + 0.2f * envelope) + noise * 0.02f
+                        drumFrequency = max(42.0, drumFrequency * 0.99945)
+                        incA = 2.0 * PI * drumFrequency / sampleRate
+                        sample
                     }
                     pitch == 38 || pitch == 40 -> noise * 0.55f + sin(phaseA).toFloat() * 0.25f
                     else -> noise * 0.75f
@@ -186,7 +193,7 @@ private class DawVoice {
         phaseB += incB * (if (instrument == DawInstrument.FM) 2.0 else 1.0)
         phaseC += incA * 0.5
         if (phaseA > 2.0 * PI) phaseA -= 2.0 * PI
-        if (phaseB > 2.0 * PI * 2.0) phaseB -= 2.0 * PI * 2.0
+        if (phaseB > 2.0 * PI) phaseB -= 2.0 * PI
         if (phaseC > 2.0 * PI) phaseC -= 2.0 * PI
 
         return sample * envelope * velocity * 0.22f
@@ -244,6 +251,12 @@ class DawTrack(
     private var voiceCursor = 0
     private var lowState = 0f
     private var bandState = 0f
+    private var cachedCutoff = Float.NaN
+    private var cachedFilterAlpha = 0f
+    private var cachedDelayTime = Float.NaN
+    private var cachedDelaySamples = 1
+    private var cachedRingFrequency = Float.NaN
+    private var cachedRingIncrement = 0.0
     private var eqLowState = 0f
     private var eqHighState = 0f
     private var ringPhase = 0.0
@@ -300,7 +313,7 @@ class DawTrack(
         }
     }
 
-    fun triggerAt(step: Int, samplesPerStep: Double) {
+    fun triggerAt(step: Int, samplesPerStep: Double, sampleRate: Int) {
         val atStep = noteIndex[step] ?: return
         for (note in atStep) {
             val voice = if (voices.size < 12) {
@@ -311,7 +324,7 @@ class DawTrack(
             voiceCursor = (voiceCursor + 1) % 12
             val duration = (note.lengthSteps.coerceAtLeast(1) * samplesPerStep)
                 .coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
-            voice.start(note.pitch, note.velocity, duration)
+            voice.start(note.pitch, note.velocity, duration, p, sampleRate)
         }
     }
 
@@ -333,9 +346,13 @@ class DawTrack(
             return
         }
 
-        val cutoff = 40.0 * 450.0.pow(p[DawParam.CUTOFF].coerceIn(0f, 1f).toDouble())
-        val alpha = (1.0 - exp(-2.0 * PI * cutoff / sampleRate)).toFloat()
-        lowState += alpha * (dry - lowState)
+        val cutoffControl = p[DawParam.CUTOFF].coerceIn(0f, 1f)
+        if (cutoffControl != cachedCutoff) {
+            val cutoff = 40.0 * 450.0.pow(cutoffControl.toDouble())
+            cachedFilterAlpha = (1.0 - exp(-2.0 * PI * cutoff / sampleRate)).toFloat()
+            cachedCutoff = cutoffControl
+        }
+        lowState += cachedFilterAlpha * (dry - lowState)
         val highPass = dry - lowState
         bandState += 0.12f * (highPass - bandState)
         val resonance = p[DawParam.RESONANCE].coerceIn(0f, 0.95f)
@@ -371,17 +388,26 @@ class DawTrack(
         }
 
         val ringMix = p[DawParam.RING_MIX].coerceIn(0f, 1f)
+        val ringFrequency = p[DawParam.RING_FREQ].coerceIn(20f, 5000f)
+        if (ringFrequency != cachedRingFrequency) {
+            cachedRingIncrement = 2.0 * PI * ringFrequency / sampleRate
+            cachedRingFrequency = ringFrequency
+        }
         if (ringMix > 0.001f) {
-            ringPhase += 2.0 * PI * p[DawParam.RING_FREQ].coerceIn(20f, 5000f) / sampleRate
+            ringPhase += cachedRingIncrement
             if (ringPhase >= 2.0 * PI) ringPhase -= 2.0 * PI
             val modulated = y * kotlin.math.sin(ringPhase).toFloat()
             y += (modulated - y) * ringMix
         }
 
         val delayMix = p[DawParam.DELAY_MIX].coerceIn(0f, 1f)
-        val delaySamples = (p[DawParam.DELAY_TIME].coerceIn(0.01f, 1f) * (delayBuffer.size - 1))
-            .toInt().coerceIn(1, delayBuffer.size - 1)
-        var delayRead = delayWrite - delaySamples
+        val delayControl = p[DawParam.DELAY_TIME].coerceIn(0.01f, 1f)
+        if (delayControl != cachedDelayTime) {
+            cachedDelaySamples = (delayControl * (delayBuffer.size - 1))
+                .toInt().coerceIn(1, delayBuffer.size - 1)
+            cachedDelayTime = delayControl
+        }
+        var delayRead = delayWrite - cachedDelaySamples
         if (delayRead < 0) delayRead += delayBuffer.size
         val delayed = delayBuffer[delayRead]
         delayBuffer[delayWrite] = y + delayed * p[DawParam.DELAY_FEEDBACK].coerceIn(0f, 0.9f)
