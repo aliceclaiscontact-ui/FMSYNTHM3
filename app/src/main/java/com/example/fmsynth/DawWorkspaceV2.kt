@@ -427,7 +427,7 @@ fun DawApp(
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            HorizontalDivider(color = cs.outline.copy(alpha = 0.5f))
 
             if (settings) {
                 DawSettingsV2(
@@ -605,6 +605,7 @@ private fun TrackLaneV2(
     onMute: () -> Unit, onSolo: () -> Unit
 ) {
     val color = Color(track.color)
+    val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().height(62.dp)
             .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background),
@@ -652,9 +653,9 @@ private fun TrackLaneV2(
                 val tint = if (loopEnabled && absoluteBar in loopA until loopB) color.copy(alpha = 0.075f) else Color.Transparent
                 drawRect(tint, topLeft = Offset(startX, 0f), size = Size(barWidth, size.height))
                 drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), Offset(startX, 0f), Offset(startX, size.height), 1.dp.toPx())
-                drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), Offset(startX + barWidth * 0.5f, 0f), Offset(startX + barWidth * 0.5f, size.height), 0.6.dp.toPx())
+                drawLine(cs.outline.copy(alpha = 0.18f), Offset(startX + barWidth * 0.5f, 0f), Offset(startX + barWidth * 0.5f, size.height), 0.6.dp.toPx())
             }
-            drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(cs.outline.copy(alpha = 0.6f), Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
             val firstStep = timelineStart * BAR_STEPS
             val lastStep = (timelineStart + VISIBLE_BARS) * BAR_STEPS
             for (note in track.notesInRange(firstStep, lastStep)) {
@@ -670,7 +671,7 @@ private fun TrackLaneV2(
                     cornerRadius = CornerRadius(2.dp.toPx())
                 )
             }
-            if (selected) drawRect(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), size = size, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            if (selected) drawRect(cs.primary.copy(alpha = 0.12f), size = size, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.32f), thickness = 0.5.dp)
@@ -688,6 +689,7 @@ private fun PianoRollV2(
     val gridWidth = (PIANO_VISIBLE_BARS * BAR_STEPS * 18).dp
     val gridHeight = (36 * 17).dp
     val scroll = rememberScrollState()
+    val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(track.name, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -722,19 +724,19 @@ private fun PianoRollV2(
                     val pitch = octaveBase + 35 - row
                     val black = pitch % 12 in blackKeys
                     drawRect(
-                        if (black) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+                        if (black) cs.surfaceContainerHigh else cs.surface,
                         topLeft = Offset(0f, row * rowHeight),
                         size = Size(size.width, rowHeight)
                     )
-                    drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), Offset(0f, (row + 1) * rowHeight), Offset(size.width, (row + 1) * rowHeight), 0.5.dp.toPx())
+                    drawLine(cs.outline.copy(alpha = 0.25f), Offset(0f, (row + 1) * rowHeight), Offset(size.width, (row + 1) * rowHeight), 0.5.dp.toPx())
                     if (pitch % 12 == 0) {
-                        drawLine(MaterialTheme.colorScheme.outline, Offset(0f, row * rowHeight), Offset(size.width, row * rowHeight), 1.dp.toPx())
+                        drawLine(cs.outline, Offset(0f, row * rowHeight), Offset(size.width, row * rowHeight), 1.dp.toPx())
                     }
                 }
                 for (step in 0..PIANO_VISIBLE_BARS * BAR_STEPS) {
                     val thick = step % BAR_STEPS == 0
                     drawLine(
-                        MaterialTheme.colorScheme.outline.copy(alpha = if (thick) 0.85f else 0.22f),
+                        cs.outline.copy(alpha = if (thick) 0.85f else 0.22f),
                         Offset(step * cellWidth, 0f),
                         Offset(step * cellWidth, size.height),
                         if (thick) 1.dp.toPx() else 0.45.dp.toPx()
@@ -750,7 +752,7 @@ private fun PianoRollV2(
                     val x = local * cellWidth
                     val width = (note.lengthSteps * cellWidth).coerceAtLeast(3.dp.toPx())
                     drawRoundRect(
-                        color = if (note.id == selectedNoteId) MaterialTheme.colorScheme.tertiary else Color(track.color),
+                        color = if (note.id == selectedNoteId) cs.tertiary else Color(track.color),
                         topLeft = Offset(x + 1.dp.toPx(), row * rowHeight + 1.5.dp.toPx()),
                         size = Size(min(width - 2.dp.toPx(), size.width - x), rowHeight - 3.dp.toPx()),
                         cornerRadius = CornerRadius(3.dp.toPx())
