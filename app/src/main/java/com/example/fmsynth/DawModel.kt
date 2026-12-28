@@ -247,6 +247,7 @@ class DawTrack(
 
     // Absolute sixteenth-note positions: no fixed pattern or bar limit.
     val automation = Array(DawParam.N) { ConcurrentHashMap<Int, Float>() }
+    private var lastAutomationStep = -1
     private val voices = ArrayList<DawVoice>(12)
     private var voiceCursor = 0
     private var lowState = 0f
@@ -319,9 +320,24 @@ class DawTrack(
     }
 
     fun applyAutomation(step: Int) {
+        val rewound = lastAutomationStep < 0 || step <= lastAutomationStep
         for (parameter in 0 until DawParam.N) {
-            automation[parameter][step]?.let { p[parameter] = it }
+            val lane = automation[parameter]
+            if (rewound) {
+                var nearestStep = -1
+                var nearestValue: Float? = null
+                for ((keyStep, value) in lane) {
+                    if (keyStep <= step && keyStep > nearestStep) {
+                        nearestStep = keyStep
+                        nearestValue = value
+                    }
+                }
+                if (nearestValue != null) p[parameter] = nearestValue
+            } else {
+                lane[step]?.let { p[parameter] = it }
+            }
         }
+        lastAutomationStep = step
     }
 
     fun triggerAt(step: Int, samplesPerStep: Double, sampleRate: Int) {
