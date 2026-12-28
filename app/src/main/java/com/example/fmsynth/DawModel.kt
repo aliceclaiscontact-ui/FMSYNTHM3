@@ -257,6 +257,17 @@ class DawTrack(
     private var cachedDelaySamples = 1
     private var cachedRingFrequency = Float.NaN
     private var cachedRingIncrement = 0.0
+    private var cachedEqLow = Float.NaN
+    private var cachedEqMid = Float.NaN
+    private var cachedEqHigh = Float.NaN
+    private var cachedLowGain = 1f
+    private var cachedMidGain = 1f
+    private var cachedHighGain = 1f
+    private var cachedCrushBits = Float.NaN
+    private var cachedCrushLevels = 128f
+    private var cachedPan = Float.NaN
+    private var cachedPanLeft = 0.707f
+    private var cachedPanRight = 0.707f
     private var eqLowState = 0f
     private var eqHighState = 0f
     private var ringPhase = 0.0
@@ -368,10 +379,18 @@ class DawTrack(
         val lowBand = eqLowState
         val highBand = y - eqHighState
         val midBand = eqHighState - eqLowState
-        val lowGain = 10f.pow(p[DawParam.EQ_LOW].coerceIn(-12f, 12f) / 20f)
-        val midGain = 10f.pow(p[DawParam.EQ_MID].coerceIn(-12f, 12f) / 20f)
-        val highGain = 10f.pow(p[DawParam.EQ_HIGH].coerceIn(-12f, 12f) / 20f)
-        y = lowBand * lowGain + midBand * midGain + highBand * highGain
+        val eqLow = p[DawParam.EQ_LOW].coerceIn(-12f, 12f)
+        val eqMid = p[DawParam.EQ_MID].coerceIn(-12f, 12f)
+        val eqHigh = p[DawParam.EQ_HIGH].coerceIn(-12f, 12f)
+        if (eqLow != cachedEqLow || eqMid != cachedEqMid || eqHigh != cachedEqHigh) {
+            cachedLowGain = 10f.pow(eqLow / 20f)
+            cachedMidGain = 10f.pow(eqMid / 20f)
+            cachedHighGain = 10f.pow(eqHigh / 20f)
+            cachedEqLow = eqLow
+            cachedEqMid = eqMid
+            cachedEqHigh = eqHigh
+        }
+        y = lowBand * cachedLowGain + midBand * cachedMidGain + highBand * cachedHighGain
 
         val drive = p[DawParam.DRIVE].coerceIn(0f, 1f)
         if (drive > 0.001f) {
@@ -381,8 +400,12 @@ class DawTrack(
 
         val bitMix = p[DawParam.BITCRUSH_MIX].coerceIn(0f, 1f)
         if (bitMix > 0.001f) {
-            val bits = p[DawParam.BITCRUSH_BITS].roundToInt().coerceIn(2, 16)
-            val levels = 2f.pow(bits - 1)
+            val bits = p[DawParam.BITCRUSH_BITS].roundToInt().coerceIn(2, 16).toFloat()
+            if (bits != cachedCrushBits) {
+                cachedCrushLevels = 2f.pow(bits - 1f)
+                cachedCrushBits = bits
+            }
+            val levels = cachedCrushLevels
             val crushed = kotlin.math.round(y * levels) / levels
             y += (crushed - y) * bitMix
         }
@@ -444,8 +467,13 @@ class DawTrack(
 
         y *= p[DawParam.VOLUME].coerceIn(0f, 1.5f)
         val pan = p[DawParam.PAN].coerceIn(-1f, 1f)
-        val angle = (pan + 1f) * (PI / 4.0)
-        outL = y * kotlin.math.cos(angle).toFloat()
-        outR = y * kotlin.math.sin(angle).toFloat()
+        if (pan != cachedPan) {
+            val angle = (pan + 1f) * (PI / 4.0)
+            cachedPanLeft = kotlin.math.cos(angle).toFloat()
+            cachedPanRight = kotlin.math.sin(angle).toFloat()
+            cachedPan = pan
+        }
+        outL = y * cachedPanLeft
+        outR = y * cachedPanRight
     }
 }
