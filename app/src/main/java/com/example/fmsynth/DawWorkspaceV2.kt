@@ -661,6 +661,15 @@ private fun TrackLaneV2(
                 val startX = bar * barWidth
                 val tint = if (loopEnabled && absoluteBar in loopA until loopB) color.copy(alpha = 0.075f) else Color.Transparent
                 drawRect(tint, topLeft = Offset(startX, 0f), size = Size(barWidth, size.height))
+                val barNotes = track.notesInRange(absoluteBar * BAR_STEPS, (absoluteBar + 1) * BAR_STEPS)
+                if (barNotes.isNotEmpty()) {
+                    drawRoundRect(
+                        color.copy(alpha = 0.15f),
+                        topLeft = Offset(startX + 2.dp.toPx(), 2.dp.toPx()),
+                        size = Size((barWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height - 4.dp.toPx()),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                }
                 drawLine(cs.outline.copy(alpha = 0.5f), Offset(startX, 0f), Offset(startX, size.height), 1.dp.toPx())
                 drawLine(cs.outline.copy(alpha = 0.18f), Offset(startX + barWidth * 0.5f, 0f), Offset(startX + barWidth * 0.5f, size.height), 0.6.dp.toPx())
             }
