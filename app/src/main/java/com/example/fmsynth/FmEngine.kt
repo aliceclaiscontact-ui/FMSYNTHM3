@@ -629,9 +629,11 @@ class FmEngine {
                 if (!isPlaying && was) for (t in tracks) t.pos = -1
                 was = isPlaying
 
+                // Snapshot the dynamic track list once per audio block, not once per sample.
+                val dawTrackSnapshot = dawTracks.toTypedArray()
                 var anySolo = false
                 for (k in 0 until NTRACKS) if (tracks[k].solo) anySolo = true
-                for (t in dawTracks) if (t.solo) anySolo = true
+                for (k in dawTrackSnapshot.indices) if (dawTrackSnapshot[k].solo) anySolo = true
 
                 for (k in 0 until NTRACKS) {
                     val t = tracks[k]
@@ -657,7 +659,8 @@ class FmEngine {
                                 dawPositionStep = dawLoopStartStep.coerceAtLeast(0)
                             }
                             val dawStep = dawPositionStep
-                            for (dawTrack in dawTracks) {
+                            for (k in dawTrackSnapshot.indices) {
+                                val dawTrack = dawTrackSnapshot[k]
                                 if (!dawTrack.mute && (!anySolo || dawTrack.solo)) {
                                     dawTrack.applyAutomation(dawStep)
                                     dawTrack.triggerAt(dawStep, sps, SR)
@@ -714,7 +717,8 @@ class FmEngine {
                             r += t.outR
                         }
                     }
-                    for (dawTrack in dawTracks) {
+                    for (k in dawTrackSnapshot.indices) {
+                        val dawTrack = dawTrackSnapshot[k]
                         if (!dawTrack.mute && (!anySolo || dawTrack.solo)) {
                             dawTrack.render(SR)
                             l += dawTrack.outL
