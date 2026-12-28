@@ -1,21 +1,22 @@
 # FMSYNTHM3
 
-A compact Android music workstation built around a six-part, four-operator FM instrument.
+An Android music workstation built around a six-part, four-operator FM instrument.
 
-## DAW foundation (0.2.0)
+## DAW foundation
 
 - Ableton-inspired Arrangement and Session workspaces.
-- Six named MONOMACHINE parts with independent FM sound, sequencer, mute/solo, level and pan.
+- Four-scene, four-bar arrangement loop. Each scene is a 16-step clip per MONOMACHINE part; the audio engine switches clips at bar boundaries.
+- Six named MONOMACHINE parts with independent FM sound, step sequencer, mute/solo, level and pan.
 - MIDI-style piano-roll editor for the existing 16-step monophonic part sequencer.
-- Per-step automation lanes for filter, resonance, volume, pan, delay, reverb, drive, compressor and tremolo.
-- Per-part effects: filter/drive, three-band EQ, compressor, saturator, tremolo, bitcrusher, ring modulator, chorus/flanger, delay and reverb.
+- Per-step automation lanes for filter cutoff, resonance, volume, pan, delay, reverb, drive, compressor and tremolo.
+- Per-part device rack: multimode LP/HP/BP filter, 3-band EQ, compressor, saturator, tremolo, bitcrusher, ring modulator, chorus/flanger, delay and reverb.
 - Master level and swing controls.
-- Dark and light appearance plus a user-selectable accent hue.
-- Existing WAV recording/export and project save/autosave retained.
+- Dark and light themes with a custom accent hue.
+- Project autosave, clip-slot persistence and WAV recording/export.
 
-## Current scope
+## Current scope and next steps
 
-This is the first DAW foundation, not yet a full desktop-class multitrack workstation. The audio engine still runs six monophonic FM step-sequencer parts; MIDI clips are 16-step pattern snapshots, and Session scene launch loads those snapshots into the six parts. Full bar-based arrangement playback, polyphonic piano-roll notes, audio/sample tracks, MIDI import/export, plugin routing and a proper master-bus FX chain remain future work.
+This is the first DAW foundation, not yet a full desktop-class workstation. The current audio engine provides six monophonic FM parts and a 16-step pattern per clip. Piano-roll editing is monophonic per part. The arrangement currently loops four bars (four scenes); arbitrary-length song timelines, polyphonic MIDI, audio/sample tracks, MIDI import/export, external plugin hosting, independent instrument tracks and a dedicated master-bus FX chain remain future work.
 
 ## Build
 
