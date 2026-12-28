@@ -443,6 +443,26 @@ private fun ArrangementPage(
                 }
             }
         }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Column(
+                Modifier.width(64.dp).clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer).padding(6.dp)
+            ) {
+                Text("MASTER", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("STEREO OUT", fontSize = 7.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Box(
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("MASTER BUS  ·  ALL PARTS", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onPiano) { Text("Open piano roll") }
