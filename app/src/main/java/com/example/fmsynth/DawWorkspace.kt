@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 private enum class DawPage(val label: String, val icon: String) {
@@ -99,7 +101,76 @@ fun DawApp(
         Color(0xFFD1A0E8), Color(0xFFE4C779), Color(0xFF7BC9CF)
     )
 
+    fun persistClips() {
+        val allTracks = JSONArray()
+        for (track in 0 until NTRACKS) {
+            val row = JSONArray()
+            for (slot in 0 until 4) {
+                val clip = clips[track][slot]
+                val notes = JSONArray()
+                val velocities = JSONArray()
+                val gates = JSONArray()
+                val probabilities = JSONArray()
+                clip.notes.forEach { notes.put(it) }
+                clip.vel.forEach { velocities.put(it.toDouble()) }
+                clip.gate.forEach { gates.put(it.toDouble()) }
+                clip.prob.forEach { probabilities.put(it.toDouble()) }
+                row.put(JSONObject()
+                    .put("exists", clip.exists)
+                    .put("name", clip.name)
+                    .put("length", clip.length)
+                    .put("notes", notes)
+                    .put("velocity", velocities)
+                    .put("gate", gates)
+                    .put("probability", probabilities))
+            }
+            allTracks.put(row)
+        }
+        val activeJson = JSONArray()
+        active.forEach { activeJson.put(it) }
+        prefs.edit().putString("daw_clips", JSONObject()
+            .put("tracks", allTracks).put("active", activeJson).toString()).apply()
+    }
+
+    fun restoreClips() {
+        try {
+            val raw = prefs.getString("daw_clips", null) ?: return
+            val root = JSONObject(raw)
+            val allTracks = root.optJSONArray("tracks") ?: return
+            for (track in 0 until minOf(NTRACKS, allTracks.length())) {
+                val row = allTracks.optJSONArray(track) ?: continue
+                for (slot in 0 until minOf(4, row.length())) {
+                    val obj = row.optJSONObject(slot) ?: continue
+                    val clip = clips[track][slot]
+                    clip.exists = obj.optBoolean("exists", false)
+                    clip.name = obj.optString("name", "Clip ${slot + 1}")
+                    clip.length = obj.optInt("length", 16).coerceIn(1, STEPS)
+                    val notes = obj.optJSONArray("notes")
+                    val vel = obj.optJSONArray("velocity")
+                    val gate = obj.optJSONArray("gate")
+                    val prob = obj.optJSONArray("probability")
+                    for (step in 0 until STEPS) {
+                        clip.notes[step] = notes?.optInt(step, -1) ?: -1
+                        clip.vel[step] = vel?.optDouble(step, 1.0)?.toFloat() ?: 1f
+                        clip.gate[step] = gate?.optDouble(step, 16.0)?.toFloat() ?: 16f
+                        clip.prob[step] = prob?.optDouble(step, 1.0)?.toFloat() ?: 1f
+                    }
+                }
+            }
+            val activeJson = root.optJSONArray("active")
+            if (activeJson != null) {
+                for (track in 0 until minOf(NTRACKS, activeJson.length())) {
+                    active[track] = activeJson.optInt(track, -1).coerceIn(-1, 3)
+                }
+            }
+            revision++
+        } catch (_: Exception) {
+            // A damaged clip cache must not prevent the project from opening.
+        }
+    }
+
     LaunchedEffect(Unit) {
+        restoreClips()
         while (true) {
             playing = engine.playing
             recording = engine.recording
@@ -120,6 +191,7 @@ fun DawApp(
         clip.prob = source.prob.copyOf()
         active[trackIndex] = slotIndex
         revision++
+        persistClips()
     }
 
     fun launchClip(trackIndex: Int, slotIndex: Int, start: Boolean = false) {
