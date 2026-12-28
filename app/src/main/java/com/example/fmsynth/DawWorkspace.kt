@@ -524,7 +524,17 @@ private fun MachinePage(
 private fun DeviceRack(track: FmTrack, index: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         DawSection("Device rack", "Audio effects · Part ${index + 1}")
-        EffectCard("FILTER", "State-variable low-pass") {
+        EffectCard("FILTER", "State-variable multimode filter") {
+            var filterMode by remember(index) { mutableIntStateOf(track.p[P.FILTER_MODE].toInt()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("LP", "HP", "BP").forEachIndexed { mode, label ->
+                    FilterChip(
+                        selected = filterMode == mode,
+                        onClick = { filterMode = mode; track.p[P.FILTER_MODE] = mode.toFloat() },
+                        label = { Text(label, fontSize = 9.sp) }
+                    )
+                }
+            }
             DawParameter("Cutoff", "cut$index", track.p[P.CUT], 0f..1f, "") { track.p[P.CUT] = it }
             DawParameter("Resonance", "res$index", track.p[P.RES], 0f..1f, "") { track.p[P.RES] = it }
             DawParameter("Drive", "drv$index", track.p[P.DRIVE], 0f..1f, "") { track.p[P.DRIVE] = it }
