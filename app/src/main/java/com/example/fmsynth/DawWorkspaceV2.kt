@@ -193,8 +193,7 @@ fun DawApp(
     fun addMidiNote(track: DawTrack, pitch: Int, start: Int, length: Int = noteLength) {
         val existing = track.notes.firstOrNull { it.pitch == pitch && it.startStep == start }
         if (existing != null) {
-            track.removeNote(existing.id)
-            if (selectedNoteId == existing.id) selectedNoteId = -1L
+            selectedNoteId = existing.id
         } else {
             val id = ++nextNoteId
             track.addNote(DawMidiNote(id, pitch, start, length.coerceAtLeast(1), 0.9f))
@@ -203,6 +202,15 @@ fun DawApp(
             if (requiredBars > songBars) songBars = requiredBars
         }
         revision++
+    }
+
+    fun deleteSelectedNote() {
+        val track = selectedTrack ?: return
+        if (selectedNoteId >= 0L) {
+            track.removeNote(selectedNoteId)
+            selectedNoteId = -1L
+            revision++
+        }
     }
 
     fun updateSelectedNote(change: (DawMidiNote) -> DawMidiNote) {
@@ -470,6 +478,7 @@ fun DawApp(
                             onSelectNote = { selectedNoteId = it },
                             onLengthSelected = { len -> updateSelectedNote { it.copy(lengthSteps = len) } },
                             onVelocitySelected = { vel -> updateSelectedNote { it.copy(velocity = vel) } },
+                            onDeleteSelected = ::deleteSelectedNote,
                             onExtend = { songBars += 8; revision++ }
                         )
                     }
@@ -683,7 +692,8 @@ private fun PianoRollV2(
     selectedNoteId: Long, revision: Int,
     onStartBar: (Int) -> Unit, onOctave: (Int) -> Unit, onLength: (Int) -> Unit,
     onTapNote: (Int, Int) -> Unit, onSelectNote: (Long) -> Unit,
-    onLengthSelected: (Int) -> Unit, onVelocitySelected: (Float) -> Unit, onExtend: () -> Unit
+    onLengthSelected: (Int) -> Unit, onVelocitySelected: (Float) -> Unit,
+    onDeleteSelected: () -> Unit, onExtend: () -> Unit
 ) {
     val selectedNote = track.notes.firstOrNull { it.id == selectedNoteId }
     val gridWidth = (PIANO_VISIBLE_BARS * BAR_STEPS * 18).dp
@@ -766,11 +776,21 @@ private fun PianoRollV2(
             Text(noteLength.toString(), fontSize = 9.sp)
         }
         if (selectedNote != null) {
-            Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("LENGTH", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = selectedNote.lengthSteps.toFloat().coerceIn(1f, 64f),
+                    onValueChange = { onLengthSelected(it.roundToInt()) },
+                    valueRange = 1f..64f,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(selectedNote.lengthSteps.toString(), fontSize = 8.sp)
+            }
+            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("VELOCITY", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Slider(value = selectedNote.velocity, onValueChange = onVelocitySelected, modifier = Modifier.weight(1f))
                 Text((selectedNote.velocity * 127).roundToInt().toString(), fontSize = 9.sp)
-                TextButton(onClick = { onSelectNote(-1L) }, contentPadding = PaddingValues(2.dp)) { Text("DONE", fontSize = 8.sp) }
+                TextButton(onClick = onDeleteSelected, contentPadding = PaddingValues(2.dp)) { Text("DELETE", fontSize = 8.sp, color = MaterialTheme.colorScheme.error) }
             }
         } else {
             Text("Tap grid to add notes. Different pitches can overlap: this track is polyphonic.", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 7.dp))
@@ -785,6 +805,14 @@ private fun DeviceViewV2(track: DawTrack, revision: Int, onChanged: () -> Unit, 
             Text("INSTRUMENT", Modifier.weight(1f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             TextButton(onClick = onDelete, contentPadding = PaddingValues(2.dp)) { Text("REMOVE TRACK", fontSize = 8.sp, color = MaterialTheme.colorScheme.error) }
         }
+        OutlinedTextField(
+            value = track.name,
+            onValueChange = { track.name = it; onChanged() },
+            label = { Text("Track name", fontSize = 9.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            textStyle = MaterialTheme.typography.bodySmall
+        )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             DawInstrument.values().forEach { type ->
                 FilterChip(
