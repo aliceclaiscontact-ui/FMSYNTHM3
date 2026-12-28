@@ -420,7 +420,11 @@ private fun ArrangementPage(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onPiano) { Text("Open piano roll") }
-            OutlinedButton(onClick = { onCapture(selected, (0..3).firstOrNull { !clips[selected][it].exists } ?: 0) }) { Text("Capture clip") }
+            OutlinedButton(onClick = {
+                val slot = active[selected].takeIf { it in 0..3 }
+                    ?: (0..3).firstOrNull { !clips[selected][it].exists } ?: 0
+                onCapture(selected, slot)
+            }) { Text(if (active[selected] in 0..3) "Update clip" else "Capture clip") }
         }
         Card(Modifier.fillMaxWidth().padding(top = 12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(12.dp)) {
