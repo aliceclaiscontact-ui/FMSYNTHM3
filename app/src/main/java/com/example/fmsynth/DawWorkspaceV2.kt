@@ -655,9 +655,9 @@ private fun TrackLaneV2(
                 drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), Offset(startX + barWidth * 0.5f, 0f), Offset(startX + barWidth * 0.5f, size.height), 0.6.dp.toPx())
             }
             drawLine(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
-            for (note in track.notes) {
-                val firstStep = timelineStart * BAR_STEPS
-                val lastStep = (timelineStart + VISIBLE_BARS) * BAR_STEPS
+            val firstStep = timelineStart * BAR_STEPS
+            val lastStep = (timelineStart + VISIBLE_BARS) * BAR_STEPS
+            for (note in track.notesInRange(firstStep, lastStep)) {
                 if (note.startStep + note.lengthSteps <= firstStep || note.startStep >= lastStep) continue
                 val rel = note.startStep - firstStep
                 val x = rel * stepWidth
@@ -704,7 +704,7 @@ private fun PianoRollV2(
         Box(Modifier.weight(1f).fillMaxWidth().horizontalScroll(scroll)) {
             Canvas(
                 Modifier.width(gridWidth).height(gridHeight)
-                    .pointerInput(track.id, pianoStartBar, octaveBase, track.notes.size) {
+                    .pointerInput(track.id, pianoStartBar, octaveBase, revision) {
                         detectTapGestures { point ->
                             val cellW = 18.dp.toPx()
                             val rowH = 17.dp.toPx()
@@ -740,7 +740,9 @@ private fun PianoRollV2(
                         if (thick) 1.dp.toPx() else 0.45.dp.toPx()
                     )
                 }
-                for (note in track.notes) {
+                val pianoFirstStep = pianoStartBar * BAR_STEPS
+                val pianoLastStep = (pianoStartBar + PIANO_VISIBLE_BARS) * BAR_STEPS
+                for (note in track.notesInRange(pianoFirstStep, pianoLastStep)) {
                     val local = note.startStep - pianoStartBar * BAR_STEPS
                     if (local !in 0 until PIANO_VISIBLE_BARS * BAR_STEPS) continue
                     val row = octaveBase + 35 - note.pitch
