@@ -29,6 +29,7 @@ fun FmEngine.newProject() {
     master = 0.8f
     for (t in tracks) {
         t.resetSound()
+        for (lane in t.automation) lane.fill(LOCK_OFF)
         for (s in 0 until STEPS) {
             t.notes[s] = -1
             t.vel[s] = 1f
