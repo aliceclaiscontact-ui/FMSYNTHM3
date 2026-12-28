@@ -435,7 +435,7 @@ fun DawApp(
                     )
                 }
             }
-            HorizontalDivider(color = cs.outline.copy(alpha = 0.5f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
             if (settings) {
                 DawSettingsV2(
