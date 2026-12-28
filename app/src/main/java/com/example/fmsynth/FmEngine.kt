@@ -483,6 +483,15 @@ class FmTrack {
 class FmEngine {
     val tracks = List(NTRACKS) { FmTrack() }
 
+    // Four bar-based arrangement scenes; each clip is one 16-step pattern.
+    val arrangementExists = Array(NTRACKS) { BooleanArray(4) }
+    val arrangementLength = Array(NTRACKS) { IntArray(4) { STEPS } }
+    val arrangementNotes = Array(NTRACKS) { Array(4) { IntArray(STEPS) { -1 } } }
+    val arrangementVelocity = Array(NTRACKS) { Array(4) { FloatArray(STEPS) { 1f } } }
+    val arrangementGate = Array(NTRACKS) { Array(4) { FloatArray(STEPS) { 16f } } }
+    val arrangementProbability = Array(NTRACKS) { Array(4) { FloatArray(STEPS) { 1f } } }
+    @Volatile var arrangementMode = false
+
     @Volatile var bpm = 120f
     @Volatile var swing = 0f
     @Volatile var playing = false
@@ -587,6 +596,9 @@ class FmEngine {
             var counter = 0.0
             var tick = 0
             var was = false
+            var arrangementStep = 0
+            var arrangementScene = -1
+            var previousArrangementMode = arrangementMode
 
             while (running) {
                 val sps = SR * 60.0 / bpm / 4.0
@@ -596,6 +608,13 @@ class FmEngine {
                     for (t in tracks) t.pos = -1
                     counter = 0.0
                     tick = 0
+                    arrangementStep = 0
+                    arrangementScene = -1
+                }
+                if (arrangementMode != previousArrangementMode) {
+                    arrangementStep = 0
+                    arrangementScene = -1
+                    previousArrangementMode = arrangementMode
                 }
                 if (!isPlaying && was) for (t in tracks) t.pos = -1
                 was = isPlaying
@@ -621,6 +640,28 @@ class FmEngine {
                         if (counter <= 0.0) {
                             counter += if ((tick and 1) == 0) sps * (1.0 + sw) else sps * (1.0 - sw)
                             tick++
+                            if (arrangementMode) {
+                                val scene = (arrangementStep / STEPS) % 4
+                                if (scene != arrangementScene) {
+                                    for (k in 0 until NTRACKS) {
+                                        val t = tracks[k]
+                                        if (arrangementExists[k][scene]) {
+                                            t.len = arrangementLength[k][scene].coerceIn(1, STEPS)
+                                            for (step in 0 until STEPS) {
+                                                t.notes[step] = arrangementNotes[k][scene][step]
+                                                t.vel[step] = arrangementVelocity[k][scene][step]
+                                                t.gate[step] = arrangementGate[k][scene][step]
+                                                t.prob[step] = arrangementProbability[k][scene][step]
+                                            }
+                                        } else {
+                                            t.notes.fill(-1)
+                                        }
+                                        t.pos = -1
+                                    }
+                                    arrangementScene = scene
+                                }
+                                arrangementStep = (arrangementStep + 1) % (STEPS * 4)
+                            }
                             for (k in 0 until NTRACKS) {
                                 val t = tracks[k]
                                 val plen = t.len.coerceIn(1, STEPS)
