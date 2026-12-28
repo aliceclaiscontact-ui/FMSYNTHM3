@@ -1,6 +1,7 @@
 package com.example.fmsynth
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -195,6 +196,7 @@ class DawTrack(
     @Volatile var solo: Boolean = false
 
     val notes = CopyOnWriteArrayList<DawMidiNote>()
+    private val noteIndex = ConcurrentHashMap<Int, CopyOnWriteArrayList<DawMidiNote>>()
     val p = FloatArray(DawParam.N).apply {
         this[DawParam.ATTACK] = 0.01f
         this[DawParam.DECAY] = 0.45f
@@ -218,7 +220,7 @@ class DawTrack(
     }
 
     val automation = Array(DawParam.N) { FloatArray(16) { Float.NaN } }
-    private val voices = Array(12) { DawVoice() }
+    private val voices = ArrayList<DawVoice>(12)
     private var voiceCursor = 0
     private var lowState = 0f
     private var bandState = 0f
@@ -233,6 +235,29 @@ class DawTrack(
     @Volatile var outR = 0f
         private set
 
+    fun addNote(note: DawMidiNote) {
+        notes.add(note)
+        noteIndex.computeIfAbsent(note.startStep) { CopyOnWriteArrayList() }.add(note)
+    }
+
+    fun removeNote(noteId: Long) {
+        val note = notes.firstOrNull { it.id == noteId } ?: return
+        notes.remove(note)
+        noteIndex[note.startStep]?.let { list ->
+            list.removeIf { it.id == noteId }
+            if (list.isEmpty()) noteIndex.remove(note.startStep, list)
+        }
+    }
+
+    fun replaceNotes(replacement: List<DawMidiNote>) {
+        notes.clear()
+        noteIndex.clear()
+        notes.addAll(replacement)
+        for (note in replacement) {
+            noteIndex.computeIfAbsent(note.startStep) { CopyOnWriteArrayList() }.add(note)
+        }
+    }
+
     fun applyAutomation(step: Int) {
         val s = ((step % 16) + 16) % 16
         for (parameter in 0 until DawParam.N) {
@@ -242,28 +267,29 @@ class DawTrack(
     }
 
     fun triggerAt(step: Int, samplesPerStep: Double) {
-        for (note in notes) {
-            if (note.startStep == step) {
-                var index = -1
-                for (offset in voices.indices) {
-                    val candidate = (voiceCursor + offset) % voices.size
-                    if (!voices[candidate].isActive()) {
-                        index = candidate
-                        break
-                    }
-                }
-                if (index < 0) index = voiceCursor
-                voiceCursor = (index + 1) % voices.size
-                val duration = (note.lengthSteps.coerceAtLeast(1) * samplesPerStep).toInt()
-                voices[index].start(note.pitch, note.velocity, duration)
+        val atStep = noteIndex[step] ?: return
+        for (note in atStep) {
+            val voice = if (voices.size < 12) {
+                DawVoice().also { voices.add(it) }
+            } else {
+                voices[voiceCursor % voices.size]
             }
+            voiceCursor = (voiceCursor + 1) % 12
+            val duration = (note.lengthSteps.coerceAtLeast(1) * samplesPerStep)
+                .coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+            voice.start(note.pitch, note.velocity, duration)
         }
     }
 
     fun render(sampleRate: Int) {
         var dry = 0f
-        for (voice in voices) dry += voice.render(instrument, p, sampleRate)
-        if (dry == 0f && voices.none { it.isActive() } &&
+        var index = 0
+        while (index < voices.size) {
+            val voice = voices[index]
+            dry += voice.render(instrument, p, sampleRate)
+            if (!voice.isActive()) voices.removeAt(index) else index++
+        }
+        if (dry == 0f && voices.isEmpty() &&
             p[DawParam.DELAY_MIX] < 0.001f && p[DawParam.REVERB_MIX] < 0.001f
         ) {
             outL = 0f
