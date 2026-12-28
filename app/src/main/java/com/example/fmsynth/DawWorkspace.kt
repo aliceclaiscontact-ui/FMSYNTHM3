@@ -362,7 +362,7 @@ fun DawApp(
                             onLaunch = ::launchClip, onScene = ::launchScene,
                             onEdit = { selectedTrack = it; page = DawPage.PIANO })
                         DawPage.PIANO -> PianoRollPage(engine, selectedTrack, names[selectedTrack],
-                            onChanged = { revision++ }, onAutomation = { page = DawPage.MACHINE; machineTab = 2 },
+                            onChanged = { revision++ }, onAutomation = { page = DawPage.MACHINE; machineTab = 3 },
                             onDone = { page = DawPage.ARRANGE })
                         DawPage.MACHINE -> MachinePage(engine, selectedTrack, names, machineTab,
                             onTrack = { selectedTrack = it }, onTab = { machineTab = it })
@@ -626,12 +626,14 @@ private fun MachinePage(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             FilterChip(selected = tab == 0, onClick = { onTab(0) }, label = { Text("SYNTH") })
-            FilterChip(selected = tab == 1, onClick = { onTab(1) }, label = { Text("FX RACK") })
-            FilterChip(selected = tab == 2, onClick = { onTab(2) }, label = { Text("AUTOMATION") })
+            FilterChip(selected = tab == 1, onClick = { onTab(1) }, label = { Text("STEP SEQ") })
+            FilterChip(selected = tab == 2, onClick = { onTab(2) }, label = { Text("FX RACK") })
+            FilterChip(selected = tab == 3, onClick = { onTab(3) }, label = { Text("AUTOMATION") })
         }
         when (tab) {
             0 -> FmPage(engine, selectedTrack, wide)
-            1 -> DeviceRack(engine.tracks[selectedTrack], selectedTrack)
+            1 -> SeqPage(engine, selectedTrack, wide)
+            2 -> DeviceRack(engine.tracks[selectedTrack], selectedTrack)
             else -> AutomationPage(engine, selectedTrack)
         }
     }
