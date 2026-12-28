@@ -62,7 +62,16 @@ object P {
     const val RV_MIX = 35
     const val VOL = 36
     const val PAN = 37
-    const val N = 38
+    const val EQ_LOW = 38
+    const val EQ_MID = 39
+    const val EQ_HIGH = 40
+    const val COMP_THRESH = 41
+    const val COMP_RATIO = 42
+    const val COMP_MIX = 43
+    const val SAT = 44
+    const val TREM_RATE = 45
+    const val TREM_DEPTH = 46
+    const val N = 47
 }
 
 // какие параметры можно менять на отдельном шаге (P-lock)
@@ -119,6 +128,8 @@ class FmTrack {
     val gate = FloatArray(STEPS) { 16f }
     val prob = FloatArray(STEPS) { 1f }
     val locks = Array(4) { FloatArray(STEPS) { LOCK_OFF } }
+    // Step automation: LOCK_OFF means no keyframe at this step.
+    val automation = Array(P.N) { FloatArray(STEPS) { LOCK_OFF } }
     @Volatile var len = 16
     @Volatile var mute = false
     @Volatile var solo = false
@@ -164,6 +175,10 @@ class FmTrack {
     private var dTarget = 1000f
     private var dTone = 0.5f
     private var rvFb = 0.8f
+    private var eqLowState = 0f
+    private var eqHighState = 0f
+    private var compEnv = 0f
+    private var tremPh = 0.0
 
     // эффекты дорожки
     private val dl = FloatArray(SR * 2)
@@ -194,10 +209,21 @@ class FmTrack {
         p[P.FL_RATE] = 0.4f; p[P.FL_DEPTH] = 3f; p[P.FL_BASE] = 2f; p[P.FL_FB] = 0.3f; p[P.FL_MIX] = 0f
         p[P.DL_TIME] = 300f; p[P.DL_FB] = 0.4f; p[P.DL_TONE] = 0.6f; p[P.DL_MIX] = 0f
         p[P.RV_SIZE] = 0.7f; p[P.RV_DAMP] = 0.4f; p[P.RV_MIX] = 0f
+        p[P.EQ_LOW] = 0f; p[P.EQ_MID] = 0f; p[P.EQ_HIGH] = 0f
+        p[P.COMP_THRESH] = 0.22f; p[P.COMP_RATIO] = 4f; p[P.COMP_MIX] = 0f
+        p[P.SAT] = 0f; p[P.TREM_RATE] = 4f; p[P.TREM_DEPTH] = 0f
         p[P.VOL] = 0.8f; p[P.PAN] = 0f
     }
 
     internal fun silence() { amp = 0f }
+
+    internal fun applyAutomation(step: Int) {
+        val s = step.coerceIn(0, STEPS - 1)
+        for (parameter in 0 until P.N) {
+            val value = automation[parameter][s]
+            if (value != LOCK_OFF) p[parameter] = value
+        }
+    }
 
     fun start(note: Int, v: Float, gateSamples: Float, mask: Int) {
         freq = 440.0 * 2.0.pow((note - 69) / 12.0)
@@ -402,6 +428,44 @@ class FmTrack {
             y += rs * vm * 3f
         }
 
+        // 3-band tone stage: low / mid / high shelves.
+        eqLowState += 0.018f * (y - eqLowState)
+        eqHighState += 0.34f * (y - eqHighState)
+        val lowBand = eqLowState
+        val highBand = y - eqHighState
+        val midBand = y - lowBand - highBand
+        val lowGain = 10f.pow(p[P.EQ_LOW] / 20f)
+        val midGain = 10f.pow(p[P.EQ_MID] / 20f)
+        val highGain = 10f.pow(p[P.EQ_HIGH] / 20f)
+        y = lowBand * lowGain + midBand * midGain + highBand * highGain
+
+        // Feed-forward compressor with a smoothed peak envelope.
+        val compMix = p[P.COMP_MIX].coerceIn(0f, 1f)
+        if (compMix > 0.001f) {
+            val level = abs(y)
+            compEnv += (level - compEnv) * if (level > compEnv) 0.025f else 0.0025f
+            val threshold = p[P.COMP_THRESH].coerceIn(0.02f, 0.8f)
+            val ratio = p[P.COMP_RATIO].coerceIn(1f, 20f)
+            val over = (compEnv / threshold).coerceAtLeast(1f)
+            val gain = over.pow(1f / ratio - 1f)
+            y *= 1f + (gain - 1f) * compMix
+        }
+
+        // Soft saturation and tempo-independent tremolo.
+        val sat = p[P.SAT].coerceIn(0f, 1f)
+        if (sat > 0.001f) {
+            val drive = 1f + sat * 12f
+            val shaped = tanh(y * drive) / tanh(drive)
+            y += (shaped - y) * sat
+        }
+        val tremDepth = p[P.TREM_DEPTH].coerceIn(0f, 1f)
+        if (tremDepth > 0.001f) {
+            tremPh += p[P.TREM_RATE].coerceIn(0.05f, 20f).toDouble() / SR
+            if (tremPh >= 1.0) tremPh -= 1.0
+            val trem = 0.5f + 0.5f * sin(TWO_PI * tremPh).toFloat()
+            y *= 1f - tremDepth + tremDepth * trem
+        }
+
         y *= p[P.VOL]
         if (lfoDest == 5) setPan(panBase + lv * lfoDepth)
         outL = y * panGl
@@ -555,6 +619,7 @@ class FmEngine {
                                 val plen = t.len.coerceIn(1, STEPS)
                                 val s = (t.pos + 1) % plen
                                 t.pos = s
+                                if (audible[k]) t.applyAutomation(s)
                                 if (audible[k] && t.notes[s] >= 0) {
                                     val pr = t.prob[s]
                                     if (pr >= 0.999f || Random.nextFloat() < pr) {
