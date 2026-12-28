@@ -84,7 +84,7 @@ fun DawApp(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("fmsynth", Context.MODE_PRIVATE) }
-    var hue by remember { mutableFloatStateOf(prefs.getFloat("accentHue", 275f)) }
+    var hue by remember { mutableFloatStateOf(prefs.getFloat("accentHue", when (theme) { 3 -> 140f; 4 -> 330f; else -> 275f })) }
     var page by remember { mutableStateOf(DawPage.ARRANGE) }
     var selectedTrack by remember { mutableIntStateOf(0) }
     var machineTab by remember { mutableIntStateOf(0) }
@@ -412,7 +412,7 @@ private fun SessionPage(
             names.forEachIndexed { i, n -> Text(n, Modifier.width(82.dp).clickable { onEdit(i) }, fontSize = 9.sp, color = colors[i], fontWeight = FontWeight.Bold) }
         }
         (0..3).forEach { scene ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 FilledTonalButton(onClick = { onScene(scene) }, modifier = Modifier.width(52.dp), contentPadding = PaddingValues(0.dp)) {
                     Text("▶ ${scene + 1}", fontSize = 10.sp)
                 }
