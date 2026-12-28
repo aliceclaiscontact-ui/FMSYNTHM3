@@ -503,7 +503,7 @@ fun DawApp(
                             timelineStart += VISIBLE_BARS
                             if (timelineStart + VISIBLE_BARS > songBars) songBars = timelineStart + VISIBLE_BARS
                         },
-                        onBar = { selectedBar = it },
+                        onBar = { selectedBar = it; if (it >= songBars) songBars = it + 1; revision++ },
                         onSetA = { loopA = selectedBar; if (loopB <= loopA) loopB = loopA + 1; updateLoop(); revision++ },
                         onSetB = { loopB = max(selectedBar + 1, loopA + 1); songBars = max(songBars, loopB); updateLoop(); revision++ },
                         onLoop = { loopEnabled = it; updateLoop(); revision++ },
