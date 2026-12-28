@@ -78,7 +78,7 @@ private fun DawTheme(hue: Float, light: Boolean, content: @Composable () -> Unit
 }
 
 @Composable
-fun DawApp(
+fun LegacyDawApp(
     engine: FmEngine, theme: Int, orient: Int,
     onTheme: (Int) -> Unit, onOrient: (Int) -> Unit, onRec: (Boolean) -> Unit
 ) {
