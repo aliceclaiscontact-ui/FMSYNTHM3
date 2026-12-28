@@ -155,6 +155,14 @@ fun DawApp(
                         clip.gate[step] = gate?.optDouble(step, 16.0)?.toFloat() ?: 16f
                         clip.prob[step] = prob?.optDouble(step, 1.0)?.toFloat() ?: 1f
                     }
+                    engine.arrangementExists[track][slot] = clip.exists
+                    engine.arrangementLength[track][slot] = clip.length
+                    for (step in 0 until STEPS) {
+                        engine.arrangementNotes[track][slot][step] = clip.notes[step]
+                        engine.arrangementVelocity[track][slot][step] = clip.vel[step]
+                        engine.arrangementGate[track][slot][step] = clip.gate[step]
+                        engine.arrangementProbability[track][slot][step] = clip.prob[step]
+                    }
                 }
             }
             val activeJson = root.optJSONArray("active")
@@ -170,6 +178,7 @@ fun DawApp(
     }
 
     LaunchedEffect(Unit) {
+        engine.arrangementMode = true
         restoreClips()
         while (true) {
             playing = engine.playing
@@ -189,6 +198,14 @@ fun DawApp(
         clip.vel = source.vel.copyOf()
         clip.gate = source.gate.copyOf()
         clip.prob = source.prob.copyOf()
+        engine.arrangementExists[trackIndex][slotIndex] = true
+        engine.arrangementLength[trackIndex][slotIndex] = clip.length
+        for (step in 0 until STEPS) {
+            engine.arrangementNotes[trackIndex][slotIndex][step] = clip.notes[step]
+            engine.arrangementVelocity[trackIndex][slotIndex][step] = clip.vel[step]
+            engine.arrangementGate[trackIndex][slotIndex][step] = clip.gate[step]
+            engine.arrangementProbability[trackIndex][slotIndex][step] = clip.prob[step]
+        }
         active[trackIndex] = slotIndex
         revision++
         persistClips()
@@ -198,6 +215,10 @@ fun DawApp(
         val clip = clips[trackIndex][slotIndex]
         if (!clip.exists) {
             captureClip(trackIndex, slotIndex)
+            if (start) {
+                engine.arrangementMode = false
+                engine.playing = true
+            }
             return
         }
         val target = engine.tracks[trackIndex]
@@ -210,11 +231,15 @@ fun DawApp(
         }
         target.pos = -1
         active[trackIndex] = slotIndex
-        if (start) engine.playing = true
+        if (start) {
+            engine.arrangementMode = false
+            engine.playing = true
+        }
         revision++
     }
 
     fun launchScene(scene: Int) {
+        engine.arrangementMode = false
         for (track in 0 until NTRACKS) launchClip(track, scene)
         engine.playing = true
         playing = true
@@ -251,7 +276,12 @@ fun DawApp(
                     DawPage.values().forEach { item ->
                         NavigationBarItem(
                             selected = page == item && !settings,
-                            onClick = { page = item; settings = false },
+                            onClick = {
+                                if (item == DawPage.ARRANGE) engine.arrangementMode = true
+                                if (item == DawPage.SESSION) engine.arrangementMode = false
+                                page = item
+                                settings = false
+                            },
                             icon = { Text(item.icon, fontSize = 19.sp) },
                             label = { Text(item.label, fontSize = 10.sp) }
                         )
@@ -266,6 +296,8 @@ fun DawApp(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledIconButton(onClick = {
+                        if (page == DawPage.ARRANGE) engine.arrangementMode = true
+                        if (page == DawPage.SESSION) engine.arrangementMode = false
                         engine.playing = !engine.playing
                         playing = engine.playing
                     }) { Text(if (playing) "Ⅱ" else "▶") }
