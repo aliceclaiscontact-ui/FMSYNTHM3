@@ -47,7 +47,16 @@ object DawParam {
     const val DELAY_FEEDBACK = 16
     const val REVERB_MIX = 17
     const val CHORUS_MIX = 18
-    const val N = 19
+    const val FILTER_MODE = 19
+    const val DELAY_TIME = 20
+    const val EQ_LOW = 21
+    const val EQ_MID = 22
+    const val EQ_HIGH = 23
+    const val BITCRUSH_BITS = 24
+    const val BITCRUSH_MIX = 25
+    const val RING_FREQ = 26
+    const val RING_MIX = 27
+    const val N = 28
 }
 
 private class DawVoice {
@@ -217,6 +226,15 @@ class DawTrack(
         this[DawParam.DELAY_FEEDBACK] = 0.25f
         this[DawParam.REVERB_MIX] = 0f
         this[DawParam.CHORUS_MIX] = 0f
+        this[DawParam.FILTER_MODE] = 0f
+        this[DawParam.DELAY_TIME] = 0.45f
+        this[DawParam.EQ_LOW] = 0f
+        this[DawParam.EQ_MID] = 0f
+        this[DawParam.EQ_HIGH] = 0f
+        this[DawParam.BITCRUSH_BITS] = 8f
+        this[DawParam.BITCRUSH_MIX] = 0f
+        this[DawParam.RING_FREQ] = 440f
+        this[DawParam.RING_MIX] = 0f
     }
 
     // Absolute sixteenth-note positions: no fixed pattern or bar limit.
@@ -225,6 +243,11 @@ class DawTrack(
     private var voiceCursor = 0
     private var lowState = 0f
     private var bandState = 0f
+    private var eqLowState = 0f
+    private var eqHighState = 0f
+    private var ringPhase = 0.0
+    private var crushCounter = 0
+    private var crushHold = 0f
     private val delayBuffer = FloatArray(11025)
     private var delayWrite = 0
     private val chorusBuffer = FloatArray(4096)
@@ -300,7 +323,9 @@ class DawTrack(
             if (!voice.isActive()) voices.removeAt(index) else index++
         }
         if (dry == 0f && voices.isEmpty() &&
-            p[DawParam.DELAY_MIX] < 0.001f && p[DawParam.REVERB_MIX] < 0.001f
+            p[DawParam.DELAY_MIX] < 0.001f &&
+            p[DawParam.REVERB_MIX] < 0.001f &&
+            p[DawParam.CHORUS_MIX] < 0.001f
         ) {
             outL = 0f
             outR = 0f
@@ -310,10 +335,25 @@ class DawTrack(
         val cutoff = 40.0 * 450.0.pow(p[DawParam.CUTOFF].coerceIn(0f, 1f).toDouble())
         val alpha = (1.0 - exp(-2.0 * PI * cutoff / sampleRate)).toFloat()
         lowState += alpha * (dry - lowState)
+        val highPass = dry - lowState
+        bandState += 0.12f * (highPass - bandState)
         val resonance = p[DawParam.RESONANCE].coerceIn(0f, 0.95f)
-        var y = lowState + (dry - lowState) * (1f - resonance * 0.65f)
-        bandState += 0.08f * (y - bandState)
-        y += (y - bandState) * resonance * 0.5f
+        var y = when (p[DawParam.FILTER_MODE].toInt().coerceIn(0, 2)) {
+            1 -> highPass
+            2 -> bandState
+            else -> lowState
+        }
+        y += bandState * resonance * 0.65f
+
+        eqLowState += 0.012f * (y - eqLowState)
+        eqHighState += 0.28f * (y - eqHighState)
+        val lowBand = eqLowState
+        val highBand = y - eqHighState
+        val midBand = eqHighState - eqLowState
+        val lowGain = 10f.pow(p[DawParam.EQ_LOW].coerceIn(-12f, 12f) / 20f)
+        val midGain = 10f.pow(p[DawParam.EQ_MID].coerceIn(-12f, 12f) / 20f)
+        val highGain = 10f.pow(p[DawParam.EQ_HIGH].coerceIn(-12f, 12f) / 20f)
+        y = lowBand * lowGain + midBand * midGain + highBand * highGain
 
         val drive = p[DawParam.DRIVE].coerceIn(0f, 1f)
         if (drive > 0.001f) {
@@ -321,8 +361,28 @@ class DawTrack(
             y = tanh(y * amount) / tanh(amount)
         }
 
+        val bitMix = p[DawParam.BITCRUSH_MIX].coerceIn(0f, 1f)
+        if (bitMix > 0.001f) {
+            val bits = p[DawParam.BITCRUSH_BITS].roundToInt().coerceIn(2, 16)
+            val levels = 2f.pow(bits - 1)
+            val crushed = kotlin.math.round(y * levels) / levels
+            y += (crushed - y) * bitMix
+        }
+
+        val ringMix = p[DawParam.RING_MIX].coerceIn(0f, 1f)
+        if (ringMix > 0.001f) {
+            ringPhase += 2.0 * PI * p[DawParam.RING_FREQ].coerceIn(20f, 5000f) / sampleRate
+            if (ringPhase >= 2.0 * PI) ringPhase -= 2.0 * PI
+            val modulated = y * kotlin.math.sin(ringPhase).toFloat()
+            y += (modulated - y) * ringMix
+        }
+
         val delayMix = p[DawParam.DELAY_MIX].coerceIn(0f, 1f)
-        val delayed = delayBuffer[delayWrite]
+        val delaySamples = (p[DawParam.DELAY_TIME].coerceIn(0.01f, 1f) * (delayBuffer.size - 1))
+            .toInt().coerceIn(1, delayBuffer.size - 1)
+        var delayRead = delayWrite - delaySamples
+        if (delayRead < 0) delayRead += delayBuffer.size
+        val delayed = delayBuffer[delayRead]
         delayBuffer[delayWrite] = y + delayed * p[DawParam.DELAY_FEEDBACK].coerceIn(0f, 0.9f)
         delayWrite = (delayWrite + 1) % delayBuffer.size
         y += delayed * delayMix
