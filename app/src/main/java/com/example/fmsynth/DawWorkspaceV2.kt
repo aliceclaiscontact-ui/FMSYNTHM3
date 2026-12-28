@@ -456,9 +456,10 @@ fun DawApp(
             Row(
                 Modifier.fillMaxWidth().height(36.dp)
                     .background(MaterialTheme.colorScheme.surface)
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 DawScreen.values().forEach { item ->
                     val active = screen == item && !settings
@@ -1005,7 +1006,6 @@ private fun AutomationV2(
                             onChanged()
                         },
                         label = { Text(if (hasKey) "KEY" else "SET", fontSize = 7.sp) },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     )
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
