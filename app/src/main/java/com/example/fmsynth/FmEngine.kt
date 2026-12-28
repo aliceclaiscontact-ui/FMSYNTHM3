@@ -71,7 +71,8 @@ object P {
     const val SAT = 44
     const val TREM_RATE = 45
     const val TREM_DEPTH = 46
-    const val N = 47
+    const val FILTER_MODE = 47
+    const val N = 48
 }
 
 // какие параметры можно менять на отдельном шаге (P-lock)
@@ -212,6 +213,7 @@ class FmTrack {
         p[P.EQ_LOW] = 0f; p[P.EQ_MID] = 0f; p[P.EQ_HIGH] = 0f
         p[P.COMP_THRESH] = 0.22f; p[P.COMP_RATIO] = 4f; p[P.COMP_MIX] = 0f
         p[P.SAT] = 0f; p[P.TREM_RATE] = 4f; p[P.TREM_DEPTH] = 0f
+        p[P.FILTER_MODE] = 0f
         p[P.VOL] = 0.8f; p[P.PAN] = 0f
     }
 
@@ -357,7 +359,12 @@ class FmTrack {
             val v2 = ic2 + fA2 * ic1 + fA3 * v3
             ic1 = 2f * v1 - ic1
             ic2 = 2f * v2 - ic2
-            v = v2
+            val highPass = v - v1 / (0.7f + p[P.RES] * 9.3f) - v2
+            v = when (p[P.FILTER_MODE].toInt()) {
+                1 -> highPass
+                2 -> v1
+                else -> v2
+            }
             if (drv > 0.01f) {
                 val z = v * (1f + drv * 10f)
                 v = z / (1f + abs(z))
