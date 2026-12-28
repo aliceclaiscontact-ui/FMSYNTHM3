@@ -660,7 +660,7 @@ class FmEngine {
                             for (dawTrack in dawTracks) {
                                 if (!dawTrack.mute && (!anySolo || dawTrack.solo)) {
                                     dawTrack.applyAutomation(dawStep)
-                                    dawTrack.triggerAt(dawStep, sps)
+                                    dawTrack.triggerAt(dawStep, sps, SR)
                                 }
                             }
                             dawPositionStep = dawStep + 1
