@@ -107,31 +107,29 @@ class MainActivity : ComponentActivity() {
         recoverRecordings(applicationContext)
         var recFile: File? = null
         setContent {
-            AppTheme(themeState.intValue) {
-                SynthApp(
-                    engine = engine,
-                    theme = themeState.intValue,
-                    orient = orientState.intValue,
-                    onTheme = {
-                        themeState.intValue = it
-                        prefs.edit().putInt("theme", it).apply()
-                    },
-                    onOrient = {
-                        orientState.intValue = it
-                        prefs.edit().putInt("orient", it).apply()
-                        applyOrientation(it)
-                    },
-                    onRec = { on ->
-                        if (on) {
-                            val f = File(filesDir, "rec_${System.currentTimeMillis()}.pcm")
-                            recFile = f
-                            engine.startRecording(f)
-                        } else {
-                            recFile?.let { finishRecording(it) }
-                        }
+            DawApp(
+                engine = engine,
+                theme = themeState.intValue,
+                orient = orientState.intValue,
+                onTheme = {
+                    themeState.intValue = it
+                    prefs.edit().putInt("theme", it).apply()
+                },
+                onOrient = {
+                    orientState.intValue = it
+                    prefs.edit().putInt("orient", it).apply()
+                    applyOrientation(it)
+                },
+                onRec = { on ->
+                    if (on) {
+                        val f = File(filesDir, "rec_${System.currentTimeMillis()}.pcm")
+                        recFile = f
+                        engine.startRecording(f)
+                    } else {
+                        recFile?.let { finishRecording(it) }
                     }
-                )
-            }
+                }
+            )
         }
     }
 
