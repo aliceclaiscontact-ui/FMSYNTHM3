@@ -1,22 +1,25 @@
 # FMSYNTHM3
 
-An Android music workstation built around a six-part, four-operator FM instrument.
+An Android music workstation built around a custom real-time audio engine.
 
-## DAW foundation
+## Current DAW workspace
 
-- Ableton-inspired Arrangement and Session workspaces.
-- Four-scene, four-bar arrangement loop. Each scene is a 16-step clip per MONOMACHINE part; the audio engine switches clips at bar boundaries.
-- Six named MONOMACHINE parts with independent FM sound, step sequencer, mute/solo, level and pan.
-- MIDI-style piano-roll editor for the existing 16-step monophonic part sequencer.
-- Per-step automation lanes for filter cutoff, resonance, volume, pan, delay, reverb, drive, compressor and tremolo.
-- Per-part device rack: multimode LP/HP/BP filter, 3-band EQ, compressor, saturator, tremolo, bitcrusher, ring modulator, chorus/flanger, delay and reverb.
-- Master level and swing controls.
-- Dark and light themes with a custom accent hue.
-- Project autosave, clip-slot persistence and WAV recording/export.
+- **Arrangement:** dynamically sized track list, expandable song length, compact 8-bar viewport, MIDI clip regions, track mute/solo, rename and master lane.
+- **Loop region:** set A and B at any bar and loop that region continuously during playback.
+- **Polyphonic MIDI:** event-based notes with absolute song positions, independent note length and velocity. Up to 12 simultaneous voices per track with voice stealing.
+- **Piano Roll:** four-bar editing window that can move through the full song; add overlapping notes at different pitches and change note duration and velocity.
+- **Instruments:** FM Synth, subtractive Analog, morphing Hybrid (Meld-style, original implementation) and Drum Synth.
+- **MONOMACHINE:** the original six-part, four-operator FM instrument remains available separately.
+- **Per-track devices:** LP/HP/BP filter, resonance, 3-band EQ, drive/saturation, bitcrusher, ring modulator, chorus, delay and reverb.
+- **Automation:** absolute-step keyframes for instrument and effect parameters across the whole song.
+- **Mixer:** track volume/pan, mute/solo and stereo Master level.
+- Dark/light theme, custom accent colour, project autosave and WAV recording/export.
 
-## Current scope and next steps
+## Current limitations
 
-This is the first DAW foundation, not yet a full desktop-class workstation. The current audio engine provides six monophonic FM parts and a 16-step pattern per clip. Piano-roll editing is monophonic per part. The arrangement currently loops four bars (four scenes); arbitrary-length song timelines, polyphonic MIDI, audio/sample tracks, MIDI import/export, external plugin hosting, independent instrument tracks and a dedicated master-bus FX chain remain future work.
+This is an evolving mobile DAW foundation, not yet feature-equivalent to Ableton Live or Logic Pro. Tracks currently host the built-in synthesizers and drum synth; audio recording is still a stereo master recording, not a separate audio clip track. There is not yet sample-library playback, MIDI file import/export, external plugin hosting, clip drag-and-drop, or a dedicated master-bus effects chain. Polyphony is currently limited to 12 voices per track to protect real-time performance on mobile hardware.
+
+The Hybrid instrument is an original morphing-oscillator synth inspired by modern hybrid instruments; it is not a port or exact clone of Ableton Meld.
 
 ## Build
 
