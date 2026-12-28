@@ -56,11 +56,17 @@ private val DAW_AUTOMATION_TARGETS = listOf(
     DawAutomationTarget("Drive", DawParam.DRIVE, 0f..1f),
     DawAutomationTarget("Morph", DawParam.MORPH, 0f..1f),
     DawAutomationTarget("FM", DawParam.FM, 0f..1f),
+    DawAutomationTarget("EQ Low", DawParam.EQ_LOW, -12f..12f),
+    DawAutomationTarget("EQ Mid", DawParam.EQ_MID, -12f..12f),
+    DawAutomationTarget("EQ High", DawParam.EQ_HIGH, -12f..12f),
     DawAutomationTarget("Volume", DawParam.VOLUME, 0f..1.5f),
     DawAutomationTarget("Pan", DawParam.PAN, -1f..1f),
-    DawAutomationTarget("Delay", DawParam.DELAY_MIX, 0f..1f),
+    DawAutomationTarget("Delay Time", DawParam.DELAY_TIME, 0.01f..1f),
+    DawAutomationTarget("Delay Mix", DawParam.DELAY_MIX, 0f..1f),
     DawAutomationTarget("Reverb", DawParam.REVERB_MIX, 0f..1f),
-    DawAutomationTarget("Chorus", DawParam.CHORUS_MIX, 0f..1f)
+    DawAutomationTarget("Chorus", DawParam.CHORUS_MIX, 0f..1f),
+    DawAutomationTarget("Bitcrush", DawParam.BITCRUSH_MIX, 0f..1f),
+    DawAutomationTarget("Ring Mod", DawParam.RING_MIX, 0f..1f)
 )
 
 private val TRACK_COLORS = listOf(
@@ -901,15 +907,34 @@ private fun DeviceViewV2(track: DawTrack, revision: Int, onChanged: () -> Unit, 
         DawParameterV2("Sub oscillator", track, DawParam.SUB, 0f..1f, "", onChanged)
         HorizontalDivider()
         Text("FILTER & DRIVE", Modifier.padding(vertical = 7.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 3.dp)) {
+            listOf("LP", "HP", "BP").forEachIndexed { mode, label ->
+                FilterChip(
+                    selected = track.p[DawParam.FILTER_MODE].toInt() == mode,
+                    onClick = { track.p[DawParam.FILTER_MODE] = mode.toFloat(); onChanged() },
+                    label = { Text(label, fontSize = 8.sp) }
+                )
+            }
+        }
         DawParameterV2("Cutoff", track, DawParam.CUTOFF, 0f..1f, "", onChanged)
         DawParameterV2("Resonance", track, DawParam.RESONANCE, 0f..0.95f, "", onChanged)
-        DawParameterV2("Drive", track, DawParam.DRIVE, 0f..1f, "", onChanged)
+        DawParameterV2("Drive / Saturation", track, DawParam.DRIVE, 0f..1f, "", onChanged)
+        HorizontalDivider()
+        Text("3-BAND EQ", Modifier.padding(vertical = 7.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        DawParameterV2("Low", track, DawParam.EQ_LOW, -12f..12f, " dB", onChanged)
+        DawParameterV2("Mid", track, DawParam.EQ_MID, -12f..12f, " dB", onChanged)
+        DawParameterV2("High", track, DawParam.EQ_HIGH, -12f..12f, " dB", onChanged)
         HorizontalDivider()
         Text("EFFECTS", Modifier.padding(vertical = 7.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        DawParameterV2("Delay time", track, DawParam.DELAY_TIME, 0.01f..1f, " ×", onChanged)
         DawParameterV2("Delay mix", track, DawParam.DELAY_MIX, 0f..1f, "", onChanged)
         DawParameterV2("Delay feedback", track, DawParam.DELAY_FEEDBACK, 0f..0.9f, "", onChanged)
         DawParameterV2("Reverb mix", track, DawParam.REVERB_MIX, 0f..1f, "", onChanged)
         DawParameterV2("Chorus amount", track, DawParam.CHORUS_MIX, 0f..1f, "", onChanged)
+        DawParameterV2("Bitcrusher bits", track, DawParam.BITCRUSH_BITS, 2f..16f, " bit", onChanged)
+        DawParameterV2("Bitcrusher mix", track, DawParam.BITCRUSH_MIX, 0f..1f, "", onChanged)
+        DawParameterV2("Ring mod frequency", track, DawParam.RING_FREQ, 20f..5000f, " Hz", onChanged)
+        DawParameterV2("Ring mod mix", track, DawParam.RING_MIX, 0f..1f, "", onChanged)
         if (track.instrument == DawInstrument.DRUMS) {
             Text("Drum synth mapping: C2 kick · D2 snare · F#2 closed hat · A#2 open hat.", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
